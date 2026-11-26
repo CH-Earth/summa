@@ -103,6 +103,13 @@ contains
             calib%resume=trim(cvalue)
           endif
 
+        case('spinup_days')
+          call get_value(calib_table,trim(keys(i)%key),calib%spinup_days,stat=istat)
+          if(istat==0 .and. calib%spinup_days<0)then
+            message=trim(message)//'calibration.spinup_days must not be negative'
+            ierr=20; return
+          endif
+
         case('algorithm')
           call get_value(calib_table,trim(keys(i)%key),cvalue,stat=istat)
           if(istat/=0 .or. .not.allocated(cvalue))then

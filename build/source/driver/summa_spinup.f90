@@ -35,7 +35,7 @@ contains
   ! **************************************************************************************************
   ! Spin up SUMMA from a cold state.
   !
-  ! Performs a one-year cold-start spinup.
+  ! Performs a cold-start spinup of one year, or of calibration.spinup_days days, before the start.
   ! Additional parameter-specific warmup will be required after this point.
   !
   ! This initial warmup initializes parameter data structures that can be accessed by other routines.
@@ -53,6 +53,7 @@ contains
     USE summaFileManager, only: SIM_START_TM,SIM_END_TM
     ! SUMMA simulation
     USE summa_simulation, only: run_simulation
+    USE time_utils_module, only: compjulday,compcalday
     implicit none
     ! dummy variables
     type(config_info),           intent(inout) :: config             ! SUMMA configuration structure
@@ -72,7 +73,8 @@ contains
     character(len=64), allocatable :: param_name(:)
     real(rkind),       allocatable :: param_value(:)
     ! local variables
-    integer(i4b) :: iyear
+    integer(i4b) :: iyear,imonth,iday,ihour,imin
+    real(rkind)  :: dsec,julday
 
     err=0
     message='spinup_from_cold/'
@@ -84,13 +86,21 @@ contains
       return
     endif
 
-    ! Modify dates to define a one-year cold-start spinup
-    ! prior to the start of the simulation period
+    ! Modify dates to define the cold-start spinup prior to the start of the simulation period
     simStartOriginal=trim(SIM_START_TM)
     simEndOriginal=trim(SIM_END_TM)
     spinStart=simStartOriginal
-    read(spinStart(1:4),*) iyear
-    write(spinStart(1:4),'(I4.4)') iyear-1
+    if(config%calib%spinup_days>0)then
+      read(spinStart,'(i4,1x,i2,1x,i2,1x,i2,1x,i2)',iostat=err) iyear,imonth,iday,ihour,imin
+      if(err/=0)then; message=trim(message)//'unable to read the start time '//trim(spinStart); return; endif
+      call compjulday(iyear,imonth,iday,ihour,imin,0._rkind,julday,err,cmessage)
+      if(err==0) call compcalday(julday-real(config%calib%spinup_days,rkind),iyear,imonth,iday,ihour,imin,dsec,err,cmessage)
+      if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+      write(spinStart(1:16),'(i4.4,"-",i2.2,"-",i2.2," ",i2.2,":",i2.2)') iyear,imonth,iday,ihour,imin
+    else
+      read(spinStart(1:4),*) iyear
+      write(spinStart(1:4),'(I4.4)') iyear-1
+    endif
     SIM_START_TM=spinStart
     SIM_END_TM=simStartOriginal
 
@@ -129,7 +139,7 @@ contains
       if(index(cmessage,'getFirstTimestep/')>0 .and. &
          index(cmessage,'first requested simulation timestep not found')>0)then
         message=trim(message)// &
-                'one-year cold-start spinup failed because forcing data are not available for the '// &
+                'cold-start spinup failed because forcing data are not available for the '// &
                 'required spinup period. The configured simulation starts at '//trim(simStartOriginal)// &
                 ', so SUMMA requires forcing data beginning at '//trim(spinStart)//'; '//trim(cmessage)
         return

@@ -167,6 +167,15 @@ The optimization driver performs a baseline spin-up for the year preceding
 one year. For the examples, forcing must therefore extend back to October 2014,
 not just the 2015 trial start.
 
+`calibration.spinup_days = N` spins up for N days instead. A short spin-up, such
+as one day, keeps the initial condition file's state nearly unchanged, for a
+state that was already spun up outside the calibration:
+
+```toml
+[calibration]
+spinup_days = 1
+```
+
 Each rank obtains baseline initialized parameter fields. The group leader writes
 the common spin-up state, and each trial begins from that state using its proposed
 parameters. The spin-up is not rerun to equilibrium for every candidate.
