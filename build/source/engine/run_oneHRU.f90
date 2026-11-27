@@ -62,8 +62,6 @@ USE var_lookup,only:iLookDIAG              ! look-up values for local column mod
 USE var_lookup,only:iLookINDEX             ! look-up values for local column index variables
 
 ! these are needed because we cannot access them in modules locally if we might use those modules with Actors
-USE globalData,only:fracJulDay             ! fractional julian days since the start of year
-USE globalData,only:yearLength             ! number of days in the current year
 USE globalData,only:tmZoneOffsetFracDay    ! time zone offset in fractional days
 
 implicit none
@@ -84,6 +82,7 @@ subroutine run_oneHRU(&
                       ndom,                & ! intent(in):    number of domains
                       domInfo,             & ! intent(inout): domain type and number of layers
                       ! data structures (input)
+                      fracJulDay, yearLength, &
                       typeData,            & ! intent(in):    local classification of soil veg etc. for each HRU
                       attrData,            & ! intent(in):    local attributes for each HRU
                       lookupData,          & ! intent(in):    local lookup tables for each HRU
@@ -110,6 +109,8 @@ subroutine run_oneHRU(&
   integer(i4b)       , intent(in)    :: ndom                ! number of domains
   type(dom_info)     , intent(inout) :: domInfo(:)          ! domain type and number of layers
   ! data structures (input)
+  real(rkind), intent(in) :: fracJulDay
+  integer(i4b), intent(in) :: yearLength
   type(var_i)        , intent(in)    :: typeData            ! x%var(:)                 -- local classification of soil veg etc. for each HRU
   type(var_d)        , intent(in)    :: attrData            ! x%var(:)                 -- local attributes for each HRU
   type(dom_z_vLookup), intent(in)    :: lookupData          ! x%dom(:)%z(:)%var(:)%lookup(:) -- local lookup tables for each HRU

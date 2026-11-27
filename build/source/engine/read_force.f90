@@ -74,7 +74,7 @@ USE summaFileManager,only:FORCING_PATH        ! path of the forcing data file
 ! privacy
 implicit none
 private
-public::read_force
+public::read_force, createForcingTimeData, setForcingCalendar
 
 ! global parameters
 real(rkind),parameter  :: timeDiffTol=1.e-3_rkind   ! time difference tolerance (units=days) to check if the time is correct
@@ -87,9 +87,7 @@ contains
  ! ************************************************************************************************
  subroutine read_force(iStep,model_decisions,iFile,iRead,ncid,time_data,forcStruct,err,message)
  ! provide access to subroutines
- USE time_utils_module,only:compJulDay                   ! convert calendar date to julian day
  USE time_utils_module,only:compcalday                   ! convert julian day to calendar date
- USE time_utils_module,only:elapsedSec                   ! calculate the elapsed time
  implicit none
  ! define input variables
  integer(i4b),intent(in)           :: iStep              ! time index AFTER the start index
@@ -113,7 +111,6 @@ contains
  character(len=512),save           :: infile             ! filename
  real(rkind)                       :: dsec               ! double precision seconds (not used)
  real(rkind)                       :: dataJulDay         ! julian day of current forcing data step being read
- real(rkind)                       :: startJulDay        ! julian day at the start of the year
  real(rkind)                       :: currentJulDay      ! Julian day of current time step
  logical(lgt)                      :: isNewFile          ! .true. if reading a new forcing file
  logical(lgt)                      :: isRead             ! .true. if reading data
@@ -304,6 +301,36 @@ contains
   end do
  end if ! if time data is missing
 
+ call setForcingCalendar(time_data, forcStruct, fracJulDay, yearLength, err, message)
+ if(err/=0) return
+
+ ! test
+ if(checkTime)then
+  write(*,'(i4,1x,4(i2,1x),f9.3,1x,i4)') time_data(iLookTIME%iyyy), & ! year
+                                         time_data(iLookTIME%im),   & ! month
+                                         time_data(iLookTIME%id),   & ! day
+                                         time_data(iLookTIME%ih),   & ! hour
+                                         time_data(iLookTIME%imin), & ! minute
+                                         fracJulDay,                & ! fractional julian day for the current time step
+                                         yearLength                   ! number of days in the current year
+  !pause ' checking time'
+ end if
+
+ end subroutine read_force
+
+ ! Set the calendar and forcing timestamps for one model instance.
+ subroutine setForcingCalendar(time_data, forcStruct, fracJulDay, yearLength, err, message)
+ use time_utils_module, only: compJulDay
+ integer(i4b), intent(in) :: time_data(:)
+ type(gru_hru_double), intent(inout) :: forcStruct
+ real(rkind), intent(out) :: fracJulDay
+ integer(i4b), intent(out) :: yearLength, err
+ character(*), intent(out) :: message
+ real(rkind) :: startJulDay, currentJulDay
+ integer(i4b) :: iGRU, iHRU
+ character(len=512) :: cmessage
+
+ message = 'setForcingCalendar/'
  ! compute the julian day at the start of the year
  call compjulday(time_data(iLookTIME%iyyy),           & ! input  = year
                  1, 1, 1, 1, 0._rkind,                & ! input  = month, day, hour, minute, second
@@ -322,8 +349,8 @@ contains
  fracJulDay = currentJulDay - startJulDay
  ! set timing of current forcing vector (in seconds since reference day)
  ! NOTE: It is a bit silly to have time information for each HRU and GRU
- do iGRU=1,size(gru_struc)
-  do iHRU=1,gru_struc(iGRU)%hruCount
+ do iGRU=1,size(forcStruct%gru)
+  do iHRU=1,size(forcStruct%gru(iGRU)%hru)
    forcStruct%gru(iGRU)%hru(iHRU)%var(iLookFORCE%time) = (currentJulDay-refJulDay)*secprday
   end do  ! looping through HRUs
  end do  ! looping through GRUs
@@ -340,19 +367,7 @@ contains
   end if
  end if
 
- ! test
- if(checkTime)then
-  write(*,'(i4,1x,4(i2,1x),f9.3,1x,i4)') time_data(iLookTIME%iyyy), & ! year
-                                         time_data(iLookTIME%im),   & ! month
-                                         time_data(iLookTIME%id),   & ! day
-                                         time_data(iLookTIME%ih),   & ! hour
-                                         time_data(iLookTIME%imin), & ! minute
-                                         fracJulDay,                & ! fractional julian day for the current time step
-                                         yearLength                   ! number of days in the current year
-  !pause ' checking time'
- end if
-
- end subroutine read_force
+ end subroutine setForcingCalendar
 
  ! *************************************************************************
  ! * private subroutine: find first timestep in any of the forcing files...

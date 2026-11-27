@@ -387,6 +387,7 @@ contains
   ! run SUMMA
   ! **************************************************************************************************
   subroutine run_summa(summa_struct, timeSim, timeUnits, series, physics_failed, err, message)
+    use globalData, only: gru_struc, fracJulDay, yearLength, elapsedPhysics, elapsedUpdateArea
     USE var_lookup, only: iLookFORCE
     USE globalData, only: forc_meta
     USE globalData, only: numtim
@@ -423,7 +424,8 @@ contains
       if(openwq_active) call openwq_run_time_start(summa_struct)
 
       ! run SUMMA physics and mizuRoute
-      call summa_runPhysics(modelTimeStep, summa_struct, err, cmessage)
+      call summa_runPhysics(modelTimeStep, summa_struct, gru_struc, fracJulDay, yearLength, &
+                            elapsedPhysics, elapsedUpdateArea, err, cmessage)
       if(err/=0)then
         message=trim(message)//trim(cmessage)
         physics_failed=.true.
