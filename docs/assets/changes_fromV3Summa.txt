@@ -335,3 +335,5 @@ AFTER tag of v4.0.0-exp-Sundials
  94) A --param override sets the configured remainder from its sources, so rerun.sh replays a trial with silt the remainder, commit 4f1f839d Nov 19, 2026
 -95) New snow mixed into the top snow layer by enthalpy, not by depth-weighted temperature that refroze liquid without its latent heat, commit 7c19e008 Nov 25, 2026
 -96) Heat of precipitation: rain on snow or ice is relative to freezing, snowfall on snow counted once, commit befd26af Nov 25, 2026
+ 97) The 'end' restart is written on the last time step, so a run ending at hour 24 now writes its ending state, commit 1ed0e3ff Nov 26, 2026
+ 98) File manager names starting with '/' are absolute paths, not joined to settingsPath; with statePath set, the initial conditions file falls back to settingsPath if not in statePath, commit f68ed875 Nov 27, 2026
