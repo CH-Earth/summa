@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""SciPy Differential Evolution calibration using the native SUMMA API."""
+"""
+Differential Evolution  (DE) calibration using the native SUMMA API.
+Package = SciPy 
+"""
 
 import argparse
 import sys
@@ -19,12 +22,11 @@ from summa_ctypes import SummaModel
 
 class BudgetReached(Exception):
     """Stop DE after the exact requested number of trial evaluations."""
+    
 
 
-def arguments():
-    p = argparse.ArgumentParser(
-        description="SUMMA calibration with SciPy Differential Evolution"
-    )
+def arguments(): # 	Reads command-line inputs, including DE settings, random seed and file paths.
+    p = argparse.ArgumentParser(description="SUMMA calibration with SciPy Differential Evolution")
     p.add_argument("--config", type=Path, required=True)
     p.add_argument("--library", type=Path, required=True)
     p.add_argument("--output-prefix", type=Path, required=True)
@@ -39,15 +41,14 @@ def arguments():
     return p.parse_args()
 
 
-def main():
+def main(): # Initiates SUMMA, configures DE, executes calibration and saves results.
     args = arguments()
     config = load_calibration_config(args.config)
 
     budget = (
         args.n_evaluations
         if args.n_evaluations is not None
-        else config["n_samples"]
-    )
+        else config["n_samples"])
 
     if args.run_index < 1:
         raise ValueError("run-index must be positive")
@@ -57,8 +58,7 @@ def main():
 
     if budget < args.population_size:
         raise ValueError(
-            "Evaluation budget must be >= population size"
-        )
+            "Evaluation budget must be >= population size")
 
     if not 0 <= args.crossover <= 1:
         raise ValueError("Crossover must be between 0 and 1")
@@ -101,8 +101,7 @@ def main():
         model = SummaModel(
             library_path=str(args.library.resolve()),
             config_path=str(config["config_path"]),
-            run_index=args.run_index,
-        )
+            run_index=args.run_index,)
 
         model.set_optimizer("differential_evolution")
 
@@ -112,8 +111,7 @@ def main():
             model=model,
             space=space,
             targets=config["targets"],
-            budget=budget,
-        )
+            budget=budget,)
 
         lower, upper = space.bounds()
         bounds = list(zip(lower, upper))
@@ -123,16 +121,14 @@ def main():
         initial_population = rng.uniform(
             lower,
             upper,
-            size=(args.population_size, space.n_parameters),
-        )
+            size=(args.population_size, space.n_parameters),)
 
         model.output_open(
             path=str(output),
-            n_trials=budget,
-        )
+            n_trials=budget,)
         opened = True
 
-        def objective(x):
+        def objective(x): # Sends each candidate to SUMMA through "SummaEvaluator" and returns its fitness.
             if evaluator.trial_count >= budget:
                 raise BudgetReached()
 
@@ -152,8 +148,7 @@ def main():
                 seed=run_seed,
                 workers=1,
                 updating="immediate",
-                disp=False,
-            )
+                disp=False,)
         except BudgetReached:
             pass
 
@@ -169,14 +164,12 @@ def main():
 
         best_path = Path(
             str(prefix)
-            + f"_sample{evaluator.best_trial}_trialParams.nc"
-        )
+            + f"_sample{evaluator.best_trial}_trialParams.nc")
 
         model.export_best(
             path=str(best_path),
             trial=evaluator.best_trial,
-            values=evaluator.best_physical,
-        )
+            values=evaluator.best_physical,)
 
         print("Best score:", evaluator.best_score)
         print("Calibration output:", output)

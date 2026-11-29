@@ -3,6 +3,8 @@
 """
 Reusable ctypes interface for SUMMA + mizuRoute optimization.
 
+This script uses ctypes a standard python library that allows python to call functions in a compiled library. The compiled library is the SUMMA model, which is written in Fortran.
+
 SUMMA owns:
 - TOML parameter definitions and bounds
 - Spatial multipliers and parameter ratios
@@ -32,7 +34,7 @@ MAX_OBJECTIVES = 128
 
 class SummaModel:
 
-    def __init__(self, library_path, config_path, run_index=1):
+    def __init__(self, library_path, config_path, run_index=1):  # this part loads compiled SUMMA library and initiates it with the configuration file and run index.
 
         self.library_path = str(Path(library_path).resolve())
         self.config_path = str(Path(config_path).resolve())
@@ -51,7 +53,7 @@ class SummaModel:
         self.initialize()
 
 
-    def _configure_api(self):
+    def _configure_api(self):   # This function delares native function signatures for the SUMMA API.
 
         lib = self.lib
 
@@ -61,8 +63,7 @@ class SummaModel:
         lib.summa_py_init.argtypes = [
             C.c_char_p,
             C.POINTER(C.c_char),
-            C.c_int,
-        ]
+            C.c_int,]
         lib.summa_py_init.restype = C.c_int
 
         lib.summa_py_set_run_index.argtypes = [C.c_int]
@@ -83,8 +84,7 @@ class SummaModel:
             C.POINTER(C.c_double),
             C.POINTER(C.c_double),
             C.POINTER(C.c_double),
-            C.POINTER(C.c_double),
-        ]
+            C.POINTER(C.c_double),]
         lib.summa_py_get_parameter.restype = C.c_int
 
         lib.summa_py_check_feasibility.argtypes = [
@@ -92,8 +92,7 @@ class SummaModel:
             C.POINTER(C.c_double),
             C.POINTER(C.c_int),
             C.POINTER(C.c_char),
-            C.c_int,
-        ]
+            C.c_int,]
         lib.summa_py_check_feasibility.restype = C.c_int
 
         lib.summa_py_evaluate.argtypes = [
@@ -104,23 +103,20 @@ class SummaModel:
             C.POINTER(C.c_int),
             C.POINTER(C.c_int),
             C.POINTER(C.c_char),
-            C.c_int,
-        ]
+            C.c_int,]
         lib.summa_py_evaluate.restype = C.c_int
 
         lib.summa_py_output_open.argtypes = [
             C.c_char_p,
             C.c_int,
             C.POINTER(C.c_char),
-            C.c_int,
-        ]
+            C.c_int,]
         lib.summa_py_output_open.restype = C.c_int
 
         lib.summa_py_set_optimizer.argtypes = [
             C.c_char_p,
             C.POINTER(C.c_char),
-            C.c_int,
-        ]
+            C.c_int,]
         lib.summa_py_set_optimizer.restype = C.c_int
 
         lib.summa_py_output_write.argtypes = [
@@ -133,14 +129,12 @@ class SummaModel:
             C.POINTER(C.c_int),
             C.POINTER(C.c_int),
             C.POINTER(C.c_char),
-            C.c_int,
-        ]
+            C.c_int,]
         lib.summa_py_output_write.restype = C.c_int
 
         lib.summa_py_output_close.argtypes = [
             C.POINTER(C.c_char),
-            C.c_int,
-        ]
+            C.c_int,]
         lib.summa_py_output_close.restype = C.c_int
 
         lib.summa_py_export_best.argtypes = [
@@ -149,8 +143,7 @@ class SummaModel:
             C.c_int,
             C.POINTER(C.c_double),
             C.POINTER(C.c_char),
-            C.c_int,
-        ]
+            C.c_int,]
         lib.summa_py_export_best.restype = C.c_int
 
 
@@ -159,45 +152,36 @@ class SummaModel:
         return C.create_string_buffer(MESSAGE_LEN)
 
 
-    def initialize(self):
+    def initialize(self):       # Intitates SUMMA for selected case and run. 
 
         version = self.lib.summa_py_api_version()
 
         if version != 675:
             raise RuntimeError(
-                f"Unsupported SUMMA API version: {version}"
-            )
+                f"Unsupported SUMMA API version: {version}")
 
-        # Run index must be configured before SUMMA initialization.
-        status = self.lib.summa_py_set_run_index(
-            self.run_index
-        )
+        # Run index must be configured before SUMMA intiation.
+        status = self.lib.summa_py_set_run_index(self.run_index)
 
         if status != 0:
-            raise RuntimeError(
-                f"Invalid SUMMA run_index: {self.run_index}"
-            )
+            raise RuntimeError(f"Invalid SUMMA run_index: {self.run_index}")
 
         message = self._message()
 
         status = self.lib.summa_py_init(
             self.config_path.encode(),
             message,
-            MESSAGE_LEN,
-        )
+            MESSAGE_LEN,)
 
         if status != 0:
-            raise RuntimeError(
-                f"SUMMA initialization failed ({status}): "
-                + message.value.decode(errors="replace")
-            )
+            raise RuntimeError(f"SUMMA initialization failed ({status}): "
+                + message.value.decode(errors="replace"))
 
         self.initialized = True
         self.parameters = self.get_parameters()
 
 
-    def get_parameters(self):
-        """Retrieve parameter definitions from native SUMMA."""
+    def get_parameters(self): #Retrieves parameter definitions from native SUMMA.
 
         n = self.lib.summa_py_nparameters()
 
@@ -225,13 +209,10 @@ class SummaModel:
                 C.byref(lower),
                 C.byref(upper),
                 C.byref(search_lower),
-                C.byref(search_upper),
-            )
+                C.byref(search_upper),)
 
             if status != 0:
-                raise RuntimeError(
-                    f"Cannot retrieve SUMMA parameter {index}"
-                )
+                raise RuntimeError(f"Cannot retrieve SUMMA parameter {index}")
 
             entry = {
                 "name": name.value.decode(),
@@ -239,13 +220,11 @@ class SummaModel:
                 "lower": lower.value,
                 "upper": upper.value,
                 "search_lower": search_lower.value,
-                "search_upper": search_upper.value,
-            }
+                "search_upper": search_upper.value,}
 
             if entry["transform"] not in ("none", "log"):
                 raise ValueError(
-                    f"Unsupported transformation: {entry}"
-                )
+                    f"Unsupported transformation: {entry}")
 
             if not all(
                 math.isfinite(entry[key])
@@ -264,26 +243,23 @@ class SummaModel:
         return parameters
 
 
-    def _physical_array(self, values):
-        """Accept native-ordered physical parameter vectors."""
+    def _physical_array(self, values): #Accepts native-ordered physical parameter vectors. This is important because SUMMA uses a native ordering for parameters.
 
         values = list(values)
 
         if len(values) != len(self.parameters):
             raise ValueError(
                 f"Expected {len(self.parameters)} parameters, "
-                f"received {len(values)}"
-            )
+                f"received {len(values)}")
 
         if not all(math.isfinite(float(v)) for v in values):
             raise ValueError("Non-finite parameter value")
 
         return (C.c_double * len(values))(
-            *(float(v) for v in values)
-        )
+            *(float(v) for v in values))
 
 
-    def feasible(self, values):
+    def feasible(self, values): #	Checks whether a parameter vector satisfies SUMMA constraints
 
         x = self._physical_array(values)
 
@@ -295,20 +271,17 @@ class SummaModel:
             x,
             C.byref(accepted),
             message,
-            MESSAGE_LEN,
-        )
+            MESSAGE_LEN,)
 
         if status != 0:
             raise RuntimeError(
                 f"SUMMA feasibility error ({status}): "
-                + message.value.decode(errors="replace")
-            )
+                + message.value.decode(errors="replace"))
 
         return bool(accepted.value)
 
 
-    def evaluate(self, values):
-        """Evaluate a native-ordered physical parameter vector."""
+    def evaluate(self, values): #  Evaluates a native-ordered physical parameter vector.
 
         x = self._physical_array(values)
 
@@ -325,37 +298,26 @@ class SummaModel:
             C.byref(nout),
             C.byref(failed),
             message,
-            MESSAGE_LEN,
-        )
+            MESSAGE_LEN,)
 
-        result_values = [
-            objectives[i]
-            for i in range(max(0, min(nout.value, MAX_OBJECTIVES)))
-        ]
+        result_values = [objectives[i]
+            for i in range(max(0, min(nout.value, MAX_OBJECTIVES)))]
 
         success = (
             status == 0
             and failed.value == 0
             and len(result_values) > 0
-            and all(math.isfinite(v) for v in result_values)
-        )
+            and all(math.isfinite(v) for v in result_values))
 
         return {
             "success": success,
             "objectives": result_values,
             "trial_failed": not success,
             "error_code": status,
-            "message": message.value.decode(errors="replace"),
-        }
+            "message": message.value.decode(errors="replace"),}
 
 
-    def set_optimizer(self, algorithm):
-        """
-        Set the Python optimizer name in native SUMMA output.
-
-        Must be called after initialization and before
-        opening the calibration NetCDF file.
-        """
+    def set_optimizer(self, algorithm): #  Sets the Python optimizer to be used for calibration. This function must be called before opening the output file.
 
         if not self.initialized:
             raise RuntimeError(
@@ -376,32 +338,28 @@ class SummaModel:
             "cma_es",
             "custom_dds",
             "spotpy_dds",
-            "sceua",
-        }
+            "sceua",}
 
         if algorithm not in allowed:
             raise ValueError(
-                f"Unsupported Python optimizer: {algorithm}"
-            )
+                f"Unsupported Python optimizer: {algorithm}")
 
         message = self._message()
 
         status = self.lib.summa_py_set_optimizer(
             algorithm.encode(),
             message,
-            MESSAGE_LEN,
-        )
+            MESSAGE_LEN,)
 
         if status != 0:
             raise RuntimeError(
                 f"Setting optimizer failed ({status}): "
-                + message.value.decode(errors="replace")
-            )
+                + message.value.decode(errors="replace"))
 
         self.optimizer = algorithm
 
 
-    def output_open(self, path, n_trials):
+    def output_open(self, path, n_trials): #Creates the calibration NetCDF file.
 
         if self.output_opened:
             raise RuntimeError("Calibration output already open")
@@ -419,14 +377,12 @@ class SummaModel:
             str(path).encode(),
             int(n_trials),
             message,
-            MESSAGE_LEN,
-        )
+            MESSAGE_LEN,)
 
         if status != 0:
             raise RuntimeError(
                 f"NetCDF creation failed ({status}): "
-                + message.value.decode(errors="replace")
-            )
+                + message.value.decode(errors="replace"))
 
         self.output_opened = True
 
@@ -444,12 +400,10 @@ class SummaModel:
             moment.hour,
             moment.minute,
             moment.second,
-            moment.microsecond // 1000,
-        )
+            moment.microsecond // 1000,)
 
 
-    def output_write(self, trial, values, objectives, failed,
-                     start_time, end_time):
+    def output_write(self, trial, values, objectives, failed, start_time, end_time): #Saves one calibration trial to NetCDF.
 
         if not self.output_opened:
             raise RuntimeError("Calibration output is not open")
@@ -459,9 +413,7 @@ class SummaModel:
         y_values = list(objectives)
 
         if not y_values:
-            raise ValueError(
-                "Objective array is required for native output"
-            )
+            raise ValueError("Objective array is required for native output")
 
         y = (C.c_double * len(y_values))(*y_values)
         message = self._message()
@@ -476,17 +428,15 @@ class SummaModel:
             self._time_components(start_time),
             self._time_components(end_time),
             message,
-            MESSAGE_LEN,
-        )
+            MESSAGE_LEN,)
 
         if status != 0:
             raise RuntimeError(
                 f"NetCDF write failed ({status}): "
-                + message.value.decode(errors="replace")
-            )
+                + message.value.decode(errors="replace"))
 
 
-    def output_close(self):
+    def output_close(self): #Closes the calibration NetCDF file.
 
         if not self.output_opened:
             return
@@ -495,19 +445,17 @@ class SummaModel:
 
         status = self.lib.summa_py_output_close(
             message,
-            MESSAGE_LEN,
-        )
+            MESSAGE_LEN,)
 
         if status != 0:
             raise RuntimeError(
                 f"NetCDF close failed ({status}): "
-                + message.value.decode(errors="replace")
-            )
+                + message.value.decode(errors="replace"))
 
         self.output_opened = False
 
 
-    def export_best(self, path, trial, values):
+    def export_best(self, path, trial, values): #Exports the best physical parameter fields.
 
         x = self._physical_array(values)
         message = self._message()
@@ -518,17 +466,14 @@ class SummaModel:
             len(values),
             x,
             message,
-            MESSAGE_LEN,
-        )
+            MESSAGE_LEN,)
 
         if status != 0:
-            raise RuntimeError(
-                f"Best-parameter export failed ({status}): "
-                + message.value.decode(errors="replace")
-            )
+            raise RuntimeError(f"Best-parameter export failed ({status}): "
+                + message.value.decode(errors="replace"))
 
 
-    def finalize(self):
+    def finalize(self): #Closes output and releases SUMMA resources. 
 
         self.output_close()
 
@@ -536,8 +481,6 @@ class SummaModel:
             status = self.lib.summa_py_finalize()
 
             if status != 0:
-                raise RuntimeError(
-                    f"SUMMA finalization failed ({status})"
-                )
+                raise RuntimeError(f"SUMMA finalization failed ({status})")
 
             self.initialized = False

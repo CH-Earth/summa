@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Shared SUMMA optimization evaluation layer.
+This is ashared evaluation layer between Python optimisers and SUMMA. 
 
 Provides:
 - Native parameter feasibility checking
@@ -25,10 +25,8 @@ FAILURE_PENALTY = 1.0e6
 EFFICIENCY_METRICS = {"kge", "nse"}
 
 
-def objective_losses(objectives, targets):
+def objective_losses(objectives, targets): # Convert native SUMMA objectives to minimization losses.
     """
-    Convert native SUMMA objectives to minimization losses.
-
     Returns one loss for each positive-weight target.
     Zero-weight diagnostics are excluded from optimization,
     but remain in the native output.
@@ -47,9 +45,7 @@ def objective_losses(objectives, targets):
         metric = str(target["metric"]).lower()
 
         if metric not in EFFICIENCY_METRICS:
-            raise ValueError(
-                f"Unsupported objective metric: {metric}"
-            )
+            raise ValueError(f"Unsupported objective metric: {metric}")
 
         value = float(value)
 
@@ -64,24 +60,21 @@ def objective_losses(objectives, targets):
     return np.asarray(losses, dtype=float)
 
 
-def weighted_score(objectives, targets):
-    """Weighted mean loss for single-objective optimizers."""
+def weighted_score(objectives, targets): # calculates Weighted average loss for single-objective optimizers.
+    
     losses = objective_losses(objectives, targets)
 
-    weights = np.asarray(
-        [
+    weights = np.asarray([
             float(target.get("weight", 1.0))
             for target in targets
-            if float(target.get("weight", 1.0)) > 0
-        ],
-        dtype=float,
-    )
+            if float(target.get("weight", 1.0)) > 0],
+        dtype=float,)
 
     return float(np.average(losses, weights=weights))
 
 
-class SummaEvaluator:
-    """Evaluate candidates using one initialized SUMMA worker."""
+class SummaEvaluator: # Inititates evaluatin of candidates using one SUMMA worker.
+    
 
     def __init__(self, model, space, targets, budget):
         self.model = model
@@ -94,8 +87,7 @@ class SummaEvaluator:
 
         self.n_active = sum(
             float(t.get("weight", 1.0)) > 0
-            for t in self.targets
-        )
+            for t in self.targets)
 
         if self.n_active == 0:
             raise ValueError("No active optimization targets")
@@ -108,10 +100,8 @@ class SummaEvaluator:
         self.best_trial = None
         self.best_physical = None
 
-    def evaluate_search(self, search_values):
+    def evaluate_search(self, search_values): # Converts search parameters to physical values, checks feasibility, evaluates SUMMA and records results
         """
-        Evaluate one candidate in transformed search coordinates.
-
         Returns scalar and vector minimization objectives.
         Uses the native output writer for each attempted candidate.
         """
@@ -129,9 +119,7 @@ class SummaEvaluator:
         feasible = self.model.feasible(physical)
 
         if not isinstance(feasible, (bool, np.bool_)):
-            raise TypeError(
-                "Expected Boolean native feasibility result"
-            )
+            raise TypeError("Expected Boolean native feasibility result")
 
         if feasible:
             self.simulation_count += 1
@@ -149,19 +137,14 @@ class SummaEvaluator:
 
         if not failed:
             try:
-                scalar = weighted_score(
-                    objectives, self.targets
-                )
-                vector = objective_losses(
-                    objectives, self.targets
-                )
+                scalar = weighted_score(objectives, self.targets)
+                vector = objective_losses(objectives, self.targets)
             except ValueError:
                 failed = True
 
         if failed:
             scalar = FAILURE_PENALTY
-            vector = np.full(
-                self.n_active, FAILURE_PENALTY
+            vector = np.full(self.n_active, FAILURE_PENALTY
             )
             self.failed_count += 1
 
@@ -173,8 +156,7 @@ class SummaEvaluator:
             objectives=objectives,
             failed=failed,
             start_time=start,
-            end_time=end,
-        )
+            end_time=end,)
 
         self.trial_count = trial
 
@@ -191,5 +173,4 @@ class SummaEvaluator:
             "vector": vector,
             "objectives": objectives,
             "failed": failed,
-            "feasible": bool(feasible),
-        }
+            "feasible": bool(feasible),}

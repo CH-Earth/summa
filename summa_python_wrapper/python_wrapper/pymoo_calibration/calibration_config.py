@@ -25,6 +25,7 @@ Optimizer-specific settings are handled by the optimizer.
 from pathlib import Path
 import tomllib
 
+# this lists supported Python optimisation algorithms. it should be updated if new algorithms are added to the wrapper.
 
 SUPPORTED_ALGORITHMS = (
     "custom_dds",
@@ -33,16 +34,11 @@ SUPPORTED_ALGORITHMS = (
     "nsga2",
     "differential_evolution",
     "cma_es",
-    "sceua",
-)
+    "sceua",)
+    
 
 
-def load_calibration_config(config_path):
-    """
-    Load and validate essential calibration settings.
-
-    Does not change parameter definitions or objective weights.
-    """
+def load_calibration_config(config_path): # Read and validate a SUMMA calibration configuration from a TOML file.
 
     config_path = Path(config_path).resolve()
 
@@ -65,17 +61,13 @@ def load_calibration_config(config_path):
     targets = calibration.get("target", [])
 
     if targets and not isinstance(targets, list):
-        raise ValueError(
-            "Expected [[calibration.target]] entries"
-        )
+        raise ValueError("Expected [[calibration.target]] entries")
 
     # Support the earlier single-objective TOML format.
     if not targets:
         metric = calibration.get("metric")
         if metric is None:
-            raise ValueError(
-                "No calibration objective defined"
-            )
+            raise ValueError("No calibration objective defined")
 
         targets = [{
             "name": "streamflow_" + str(metric),
@@ -84,8 +76,7 @@ def load_calibration_config(config_path):
             "obs_transform": calibration.get(
                 "obs_transform", "none"
             ),
-            "weight": 1.0,
-        }]
+            "weight": 1.0,}]
 
     targets = [dict(target) for target in targets]
 
@@ -96,23 +87,17 @@ def load_calibration_config(config_path):
             )
 
         target["weight"] = float(
-            target.get("weight", 1.0)
-        )
+            target.get("weight", 1.0))
 
         if target["weight"] < 0:
-            raise ValueError(
-                "Negative target weights are not supported"
-            )
+            raise ValueError("Negative target weights are not supported")
 
     active_targets = [
         target for target in targets
-        if target["weight"] > 0
-    ]
+        if target["weight"] > 0]
 
     if not active_targets:
-        raise ValueError(
-            "No positive-weight optimization target"
-        )
+        raise ValueError("No positive-weight optimization target")
 
     return {
         "config_path": config_path,
@@ -122,12 +107,11 @@ def load_calibration_config(config_path):
         "end_date": calibration.get("end_date"),
         "targets": targets,
         "active_targets": active_targets,
-        "raw_config": config,
-    }
+        "raw_config": config,}
 
 
-def load_manifest(manifest_path):
-    """Read multi-basin configuration without modifying it."""
+def load_manifest(manifest_path): # Reads multi-basin configuration without modifying it.
+    
 
     manifest_path = Path(manifest_path).resolve()
 
@@ -147,9 +131,7 @@ def load_manifest(manifest_path):
         raise ValueError("Invalid manifest run settings")
 
     if not cases or len(cases) != len(set(cases)):
-        raise ValueError(
-            "Empty or duplicate case names in manifest"
-        )
+        raise ValueError("Empty or duplicate case names in manifest")
 
     return {
         "manifest_path": manifest_path,
@@ -159,5 +141,4 @@ def load_manifest(manifest_path):
         "n_cases": len(cases),
         "n_runs": n_runs,
         "cases_per_node": cases_per_node,
-        "total_runs": len(cases) * n_runs,
-    }
+        "total_runs": len(cases) * n_runs,}
