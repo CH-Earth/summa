@@ -19,10 +19,11 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module vegSWavRad_module
+USE data_types, only: hru_properties
+USE data_types, only: model_options
 
 ! data types
 USE nr_type
-USE data_types,only:var_i            ! x%var(:)     (i4b)
 USE data_types,only:var_dlength      ! x%var(:)%dat (rkind)
 
 ! constants
@@ -34,7 +35,6 @@ USE globalData,only:verySmall        ! a very small number used as an additive c
 USE var_lookup,only:iLookTYPE,iLookPROG,iLookDIAG,iLookFLUX
 
 ! model decisions
-USE globalData,only:model_decisions  ! model decision structure
 USE var_lookup,only:iLookDECISIONS   ! named variables for elements of the decision structure
 
 ! look-up values for the choice of canopy shortwave radiation method
@@ -60,7 +60,7 @@ contains
  ! ************************************************************************************************
  ! public subroutine vegSWavRad: muster program to compute sw radiation in vegetation
  ! ************************************************************************************************
- subroutine vegSWavRad(&
+ subroutine vegSWavRad(model_decisions, &
                        dt,                           & ! intent(in):    time step (s) -- only used in Noah-MP radiation, to compute albedo
                        nSnow,                        & ! intent(in):    number of snow layers
                        nLake,                        & ! intent(in):    number of lake layers
@@ -80,6 +80,7 @@ contains
  USE noahmpContext_module,only:noahmpContext                       ! get the Noah-MP parameters for a single HRU
  implicit none
  ! dummy variables
+ type(model_options), intent(in) :: model_decisions(:)
  real(rkind),intent(in)          :: dt                             ! time step (s) -- only used in Noah-MP radiation, to compute albedo
  integer(i4b),intent(in)         :: nSnow                          ! number of snow layers
  integer(i4b),intent(in)         :: nLake                          ! number of lake layers
@@ -87,7 +88,7 @@ contains
  integer(i4b),intent(in)         :: nGlce                          ! number of glacier ice layers
  integer(i4b),intent(in)         :: nLayers                        ! total number of layers
  logical(lgt),intent(in)         :: computeVegFlux                 ! logical flag to compute vegetation fluxes (.false. if veg buried by snow)
- type(var_i),intent(in)          :: type_data                      ! classification of veg, soil etc. for a local HRU
+ type(hru_properties),intent(in) :: type_data                      ! classification of veg, soil etc. for a local HRU
  type(var_dlength),intent(in)    :: mpar_data                      ! model parameters
  type(var_dlength),intent(inout) :: prog_data                      ! model prognostic variables for a local HRU
  type(var_dlength),intent(inout) :: diag_data                      ! model diagnostic variables for a local HRU
@@ -174,7 +175,7 @@ contains
  snowmassPlusNewsnow = scalarSWE + scalarSnowfall*dt
 
  ! get the Noah-MP parameters for this HRU (canopy heights used in the two-stream radiation)
- call noahmpContext(type_data,mpar_data,context,err,cmessage)
+ call noahmpContext(model_decisions, type_data,mpar_data,context,err,cmessage)
  if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
 
  ! * compute radiation fluxes...
@@ -325,8 +326,6 @@ contains
  ! Noah-MP modules
  USE NOAHMP_ROUTINES,only:twoStream                                          ! two-stream radiative transfer
  ! Noah vegetation tables
- USE NOAHMP_VEG_PARAMETERS, only: RHOS,RHOL                                  ! Noah-MP: stem and leaf reflectance for each wave band
- USE NOAHMP_VEG_PARAMETERS, only: TAUS,TAUL                                  ! Noah-MP: stem and leaf transmittance for each wave band
  USE noahmp_globals,only:noahmp_context                                      ! Noah-MP parameters for a single HRU
  ! input
  integer(i4b),intent(in)           :: nLake, nSoil, nGlce                       ! number of lake, soil, and glce layers
@@ -797,8 +796,8 @@ contains
    weightLeaf       = scalarExposedLAI / scalarExposedVAI
    weightStem       = scalarExposedSAI / scalarExposedVAI
    do iBand = 1,nSpecBand  ! loop through spectral bands
-    spectralVegReflc(iBand) = RHOL(vegTypeIndex,iBand)*weightLeaf + RHOS(vegTypeIndex,iBand)*weightStem
-    spectralVegTrans(iBand) = TAUL(vegTypeIndex,iBand)*weightLeaf + TAUS(vegTypeIndex,iBand)*weightStem
+    spectralVegReflc(iBand) = context%RHOL(iBand)*weightLeaf + context%RHOS(iBand)*weightStem
+    spectralVegTrans(iBand) = context%TAUL(iBand)*weightLeaf + context%TAUS(iBand)*weightStem
    end do
 
    ! loop through wave bands

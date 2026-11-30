@@ -30,7 +30,6 @@ USE multiconst,only:&
                     lambda_ice      ! thermal conductivity of ice          (J s-1 m-1)
 
 ! model decisions
-USE globalData,only:model_decisions        ! model decision structure
 USE var_lookup,only:iLookDECISIONS         ! named variables for elements of the decision structure
 USE mDecisions_module,only:Yen1965,Mellor1977,Jordan1991 ! named variables defining thermal conductivity options
 
@@ -105,8 +104,9 @@ end function dFracLiq_dTk
 ! ***********************************************************************************************************
 ! public subroutine tcond_snow: compute thermal conductivity of snow
 ! ***********************************************************************************************************
-subroutine tcond_snow(BulkDenIce,thermlcond,err,message)
+subroutine tcond_snow(ixThCondSnow, BulkDenIce,thermlcond,err,message)
   implicit none
+  integer(i4b), intent(in) :: ixThCondSnow
   real(rkind),intent(in)      :: BulkDenIce     ! bulk density of ice (kg m-3)
   real(rkind),intent(out)     :: thermlcond     ! thermal conductivity of snow (W m-1 K-1)
   integer(i4b),intent(out) :: err            ! error code
@@ -114,7 +114,7 @@ subroutine tcond_snow(BulkDenIce,thermlcond,err,message)
   ! initialize error control
   err=0; message="tcond_snow/"
   ! compute thermal conductivity of snow
-  select case(model_decisions(iLookDECISIONS%thCondSnow)%iDecision)
+  select case(ixThCondSnow)
   case(Yen1965);      thermlcond = 3.217d-6 * BulkDenIce**2_i4b               ! Yen (1965)
   case(Mellor1977);   thermlcond = 2.576d-6 * BulkDenIce**2_i4b + 7.4d-2      ! Mellor (1977)
   case(Jordan1991);   thermlcond = lambda_air + (7.75d-5*BulkDenIce + 1.105d-6*(BulkDenIce**2_i4b)) &

@@ -31,7 +31,7 @@ USE multiconst, only: ave_slp  ! standard pressure (Pa)
 
 ! derived types to define the data structures
 USE data_types,only:&
-                    var_i,            & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,            & ! data vector (rkind)
                     var_dlength,      & ! data vector with variable length dimension (rkind)
                     model_options       ! defines the model decisions
@@ -130,7 +130,7 @@ contains
  real(rkind),intent(in)             :: scalarSatVP_VegTemp       ! saturation vapor pressure at vegetation temperature (Pa)
  real(rkind),intent(in)             :: scalarVP_CanopyAir        ! canopy air vapor pressure (Pa)
  ! input: data structures
- type(var_i),intent(in)             :: type_data                 ! type of vegetation and soil
+ type(hru_properties),intent(in)    :: type_data                 ! type of vegetation and soil
  type(var_d),intent(in)             :: forc_data                 ! model forcing data
  type(var_dlength),intent(in)       :: mpar_data                 ! model parameters
  type(model_options),intent(in)     :: model_decisions(:)        ! model decisions
@@ -272,17 +272,13 @@ contains
   ! compute stomatal resistance (wrapper around the Noah-MP routines)
   ! NOTE: canopy air vapor pressure is from the previous time step
   case(BallBerry,Jarvis)
-   ! get the Noah-MP parameters for this HRU (canopy stress parameters used in Jarvis)
-   if(ix_stomResist==Jarvis)then
-    call noahmpContext(type_data,mpar_data,context,err,cmessage)
-    if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
-   end if
+   call noahmpContext(model_decisions, type_data,mpar_data,context,err,cmessage)
+   if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
    call stomResist_NoahMP(&
                           ! input (model decisions)
                           ix_stomResist,                     & ! intent(in): choice of function for stomatal resistance
                           ! input (local attributes)
-                          vegTypeIndex,                      & ! intent(in): vegetation type index
-                          context,                           & ! intent(in): Noah-MP parameters for this HRU (only used in Jarvis)
+                          context,                           & ! intent(in): Noah-MP parameters for this HRU
                           ! input (forcing)
                           airtemp,                           & ! intent(in): air temperature at some height above the surface (K)
                           airpres,                           & ! intent(in): air pressure at some height above the surface (Pa)
@@ -1019,8 +1015,7 @@ contains
                               ! input (model decisions)
                               ixStomResist,                        & ! intent(in): choice of function for stomatal resistance
                               ! input (local attributes)
-                              vegTypeIndex,                        & ! intent(in): vegetation type index
-                              context,                             & ! intent(in): Noah-MP parameters for this HRU (only used in Jarvis)
+                              context,                             & ! intent(in): Noah-MP parameters for this HRU
                               ! input (forcing)
                               airtemp,                             & ! intent(in): air temperature at some height above the surface (K)
                               airpres,                             & ! intent(in): air pressure at some height above the surface (Pa)
@@ -1056,8 +1051,7 @@ contains
  ! input (model decisions)
  integer(i4b),intent(in)       :: ixStomResist                ! choice of function for stomatal resistance
  ! input (local attributes)
- integer(i4b),intent(in)       :: vegTypeIndex                ! vegetation type index
- type(noahmp_context),intent(in) :: context                   ! Noah-MP parameters for this HRU (only used in Jarvis)
+ type(noahmp_context),intent(in) :: context                   ! Noah-MP parameters for this HRU
  ! input (forcing)
  real(rkind),intent(in)           :: airtemp                     ! measured air temperature at some height above the surface (K)
  real(rkind),intent(in)           :: airpres                     ! measured air pressure at some height above the surface (Pa)
@@ -1107,7 +1101,7 @@ contains
    case(BallBerry)
     call stomata(&
                  ! input
-                 vegTypeIndex,                       & ! intent(in): vegetation type index
+                 context,                            & ! intent(in): Noah-MP parameters for this HRU
                  mpe,                                & ! intent(in): prevents overflow error if division by zero
                  PAR,                                & ! intent(in): average absorbed par (w m-2)
                  scalarFoliageNitrogenFactor,        & ! intent(in): foliage nitrogen concentration (1=saturated)

@@ -19,6 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module soilLiqFlux_module
+USE data_types, only: model_options
 ! -----------------------------------------------------------------------------------------------------------
 
 ! data types
@@ -59,7 +60,6 @@ USE var_lookup,only:iLookPARAM             ! named variables for structure eleme
 USE var_lookup,only:iLookINDEX             ! named variables for structure elements
 
 ! model decisions
-USE globalData,only:model_decisions        ! model decision structure
 USE var_lookup,only:iLookDECISIONS         ! named variables for elements of the decision structure
 
 ! provide access to look-up values for model decisions
@@ -117,7 +117,7 @@ end subroutine compressionLimiter
 ! ***************************************************************************************************************
 ! public subroutine soilLiqFlux: compute liquid water fluxes and their derivatives
 ! ***************************************************************************************************************
-subroutine soilLiqFlux(&
+subroutine soilLiqFlux(model_decisions, &
                       ! input: model control, trial state variables, derivatives, and fluxes
                       in_soilLiqFlux,                & ! intent(in): model control, trial state variables, derivatives, and fluxes
                       ! input-output: data structures
@@ -133,6 +133,7 @@ subroutine soilLiqFlux(&
   ! -------------------------------------------------------------------------------------------------------------------------------------------------
   implicit none
   ! input: model control, trial state variables, derivatives, and fluxes
+  type(model_options), intent(in) :: model_decisions(:)
   type(in_type_soilLiqFlux),intent(in)    :: in_soilLiqFlux              ! model control, trial state variables, derivatives, and fluxes
   ! input-output: data structures
   type(var_dlength),intent(in)            :: mpar_data                   ! model parameters

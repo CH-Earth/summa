@@ -225,7 +225,7 @@ contains
 
     if (indxStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookINDEX%nSoil)%dat(1)>0)then
       ! calculate vertical distribution of root density
-      call rootDensty(mparStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! vector of model parameters
+      call rootDensty(model_decisions, mparStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! vector of model parameters
                       indxStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! data structure of model indices
                       progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! data structure of model prognostic (state) variables
                       diagStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! data structure of model diagnostic variables
@@ -233,7 +233,7 @@ contains
       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
       ! calculate saturated hydraulic conductivity in each soil layer
-      call satHydCond(mparStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! vector of model parameters
+      call satHydCond(model_decisions, mparStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! vector of model parameters
                       indxStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! data structure of model indices
                       progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! data structure of model prognostic (state) variables
                       fluxStruct%gru(iGRU)%hru(iHRU)%dom(iDOM),   & ! data structure of model fluxes

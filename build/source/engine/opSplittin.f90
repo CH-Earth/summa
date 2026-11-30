@@ -67,7 +67,7 @@ USE var_lookup,only:nFlux=>maxvarFlux ! number of model flux variables
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
-                    var_i,                                                     & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,                                                     & ! data vector (rkind)
                     var_flagVec,                                               & ! data vector with variable length dimension (lgt)
                     var_ilength,                                               & ! data vector with variable length dimension (i4b)
@@ -256,7 +256,7 @@ subroutine opSplittin(&
   logical(lgt),intent(in)         :: firstInnerStep                 ! flag to denote if the first time step in maxstep subStep
   logical(lgt),intent(in)         :: computeVegFlux                 ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
   ! input/output: data structures
-  type(var_i),intent(in)          :: type_data                      ! type of vegetation and soil
+  type(hru_properties),intent(in) :: type_data                      ! type of vegetation and soil
   type(var_d),intent(in)          :: forc_data                      ! model forcing data
   type(var_dlength),intent(in)    :: mpar_data                      ! model parameters
   type(var_ilength),intent(inout) :: indx_data                      ! indices for a local HRU

@@ -1,5 +1,6 @@
 
 module thermConductivity_module
+USE data_types, only: model_options
 
 ! data types
 USE nr_type
@@ -39,7 +40,6 @@ USE var_lookup,only:iLookINDEX      ! named variables for structure elements
 
 
 ! provide access to named variables for thermal conductivity of soil
-USE globalData,only:model_decisions  ! model decision structure
 USE var_lookup,only:iLookDECISIONS               ! named variables for elements of the decision structure
 
 ! provide access to look-up values for model decisions
@@ -64,7 +64,7 @@ contains
 ! **********************************************************************************************************
  ! public subroutine init_thermConductivity: compute start-of-step thermal conductivity
  ! **********************************************************************************************************
- subroutine init_thermConductivity(&
+ subroutine init_thermConductivity(model_decisions, &
                        ! input/output: data structures
                        mpar_data,               & ! intent(in):    model parameters
                        indx_data,               & ! intent(in):    model layer indices
@@ -77,6 +77,7 @@ contains
  USE snow_utils_module,only:tcond_snow            ! compute thermal conductivity of snow
  ! --------------------------------------------------------------------------------------------------------------------------------------
  ! input/output: data structures
+ type(model_options), intent(in) :: model_decisions(:)
  type(var_dlength),intent(in)    :: mpar_data              ! model parameters
  type(var_ilength),intent(in)    :: indx_data              ! model layer indices
  type(var_dlength),intent(in)    :: prog_data              ! model prognostic variables for a local HRU
@@ -215,7 +216,7 @@ contains
        mLayerThermalC(iLayer) = fixedThermalCond_snow
       ! thermal conductivity as a function of snow density
      else
-       call tcond_snow(mLayerVolFracIce(iLayer)*iden_ice,  & ! input: snow density (kg m-3)
+       call tcond_snow(ixThCondSnow, mLayerVolFracIce(iLayer)*iden_ice,  & ! input: snow density (kg m-3)
                        mLayerThermalC(iLayer),             & ! output: thermal conductivity (W m-1 K-1)
                        err,cmessage)                         ! output: error control
        if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
@@ -272,7 +273,7 @@ contains
 ! public subroutine thermConductivity: recompute diagnostic energy variables (thermal conductivity)
 !   NOTE: does every layer regardless if layer or layer+1 is in state subset, could fix for speedup
 ! **********************************************************************************************************
-subroutine thermConductivity(&
+subroutine thermConductivity(model_decisions, &
                     ! input: state variables
                     nLayers,                 & ! intent(in):    total number of layers
                     scalarSolution,          & ! intent(in):    flag to indicate the scalar solution
@@ -304,6 +305,7 @@ subroutine thermConductivity(&
   implicit none
   ! --------------------------------------------------------------------------------------------------------------------------------------
   ! input: model state variables
+  type(model_options), intent(in) :: model_decisions(:)
   integer(i4b),intent(in)              :: nLayers                  ! total number of layers in the layer domain
   logical,intent(in)                   :: scalarSolution           ! flag to indicate the scalar solution
   real(rkind),intent(in)               :: mLayerVolFracIce(:)      ! volumetric fraction of ice at the current iteration (-)
@@ -535,7 +537,7 @@ subroutine thermConductivity(&
             mLayerThermalC(iLayer) = fixedThermalCond_snow
             ! thermal conductivity as a function of snow density
           else
-            call tcond_snow(mLayerVolFracIce(iLayer)*iden_ice,  & ! input: snow density (kg m-3)
+            call tcond_snow(ixThCondSnow, mLayerVolFracIce(iLayer)*iden_ice,  & ! input: snow density (kg m-3)
                             mLayerThermalC(iLayer),             & ! output: thermal conductivity (W m-1 K-1)
                             err,cmessage)                         ! output: error control
             if(err/=0)then; message=trim(message)//trim(cmessage); return; end if

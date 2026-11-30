@@ -19,6 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module derivforce_module
+USE data_types, only: physics_settings
 
 ! data types
 USE nr_type
@@ -34,13 +35,10 @@ USE multiconst,only:secprhour                               ! number of seconds 
 USE multiconst,only:minprhour                               ! number of minutes in an hour
 
 ! global time information
-USE globalData,only:refJulDay                               ! reference time (fractional julian days)
-USE globalData,only:data_step                               ! length of the data step (s)
 USE globalData,only:nSpecBand                               ! number of spectral bands
 USE globalData,only:realMissing                             ! missing real number
 
 ! model decisions
-USE globalData,only:model_decisions                         ! model decision structure
 USE var_lookup,only:iLookDECISIONS                          ! named variables for elements of the decision structure
 
 ! named variables for structure elements
@@ -68,17 +66,18 @@ contains
  ! ************************************************************************************************
  ! public subroutine derivforce: compute derived forcing data
  ! ************************************************************************************************
- subroutine derivforce(is_glac, has_canopy, forc_data,attr_data,mpar_data, prog_data,diag_data,flux_data,tmZoneOffsetFracDay,err,message)
+ subroutine derivforce(physics, data_step, is_glac, has_canopy, forc_data,attr_data,mpar_data, prog_data,diag_data,flux_data,err,message)
  USE sunGeomtry_module,only:clrsky_rad                            ! compute cosine of the solar zenith angle
  USE convert_funcs_module,only:vapPress                           ! compute vapor pressure of air (Pa)
  USE convert_funcs_module,only:SPHM2RELHM,RELHM2SPHM,WETBULBTMP   ! conversion functions
  USE convert_funcs_module,only:MSLP2AIRP,AIRP2MSLP                ! compute air pressure using mean sea level pressure and elevation
  USE snow_utils_module,only:templiquid                            ! functions to compute temperature/liquid water
  USE time_utils_module,only:compcalday                            ! convert julian day to calendar date
- USE summaFileManager,only: NC_TIME_ZONE                          ! time zone option from control file
  ! compute derived forcing data variables
  implicit none
  ! input variables
+ type(physics_settings), intent(in) :: physics
+ real(rkind), intent(in) :: data_step
  logical(lgt),intent(in)              :: is_glac                       ! flag to indicate if is a glacier domain
  logical(lgt),intent(in)              :: has_canopy                    ! flag to indicate if the domain can have a vegetation canopy
  type(var_d),intent(inout)            :: forc_data                     ! vector of forcing data for a given time step
@@ -88,7 +87,6 @@ contains
  ! output variables
  type(var_dlength),intent(inout)      :: diag_data                     ! data structure of model diagnostic variables for a local HRU
  type(var_dlength),intent(inout)      :: flux_data                     ! data structure of model fluxes for a local HRU
- real(rkind),intent(in)            :: tmZoneOffsetFracDay           ! time zone offset in fraction of days
  integer(i4b),intent(out)             :: err                           ! error code
  character(*),intent(out)             :: message                       ! error message
  ! local time
@@ -245,10 +243,10 @@ contains
  scalarO2air  = o2Factor * airpres   ! atmospheric o2 concentration (Pa)
 
  ! determine timeOffset based on tmZoneInfo option number`
- select case(trim(NC_TIME_ZONE))
+ select case(trim(physics%timeZone))
   ! Time zone information from NetCDF file
   case('ncTime')
-   timeOffset = longitude/360._rkind - tmZoneOffsetFracDay ! time offset in days
+   timeOffset = longitude/360._rkind - physics%tmZoneOffsetFracDay ! time offset in days
   ! All times in UTC
   case('utcTime')
    timeOffset = longitude/360._rkind  ! time offset in days
@@ -266,7 +264,7 @@ contains
  endif
 
  ! compute the local time
- julianTime = secondsSinceRefTime/secprday + refJulDay ! julian time (days)
+ julianTime = secondsSinceRefTime/secprday + physics%refJulDay ! julian time (days)
 
  ! convert julian day to year/month/day/hour/minute
  call compcalday(julianTime+timeOffset,          & ! input  = julian day
@@ -364,7 +362,7 @@ contains
  ! compute density of new snow
  if(snowfall > tiny(fracrain))then
   ! Determine which method to use
-  select case(model_decisions(iLookDECISIONS%snowDenNew)%iDecision)
+  select case(physics%decisions(iLookDECISIONS%snowDenNew)%iDecision)
    ! Hedstrom and Pomeroy 1998
    case(hedAndPom)
     newSnowDensity = min(pomNewSnowDenMax,newSnowDenMin + newSnowDenMult*exp((airtemp-Tfreeze)/newSnowDenScal))  ! new snow density (kg m-3)

@@ -1,4 +1,5 @@
 module noahmp_globals
+  USE data_types, only: noahmp_context
   USE nr_type
 
   ! Maybe most of these can be moved to a REDPRM use statement?
@@ -54,42 +55,6 @@ module noahmp_globals
   REAL(rkind), PARAMETER :: RW     = 461.269   !gas constant for  water vapor (j/kg/k)
   REAL(rkind), PARAMETER :: DENH2O = 1000.     !density of water (kg/m3)
   REAL(rkind), PARAMETER :: DENICE = 917.      !density of ice (kg/m3)
-
-!------------------------------------------------------------------------------------------!
-! Parameters for a single HRU, set by REDPRM and then adjusted with the HRU's own parameters
-!------------------------------------------------------------------------------------------!
-  type, public :: noahmp_context
-    ! From the VEGPARM.TBL tables, as functions of vegetation category.
-    INTEGER        :: NROOT        !rooting depth [as the number of layers] ( Assigned in REDPRM )
-    REAL(rkind)    :: RGL          !parameter used in radiation stress function ( Assigned in REDPRM )
-    REAL(rkind)    :: RSMIN        !minimum Canopy Resistance [s/m] ( Assigned in REDPRM )
-    REAL(rkind)    :: HS           !parameter used in vapor pressure deficit function ( Assigned in REDPRM )
-    REAL(rkind)    :: RSMAX        !maximum stomatal resistance ( Assigned in REDPRM )
-    REAL(rkind)    :: TOPT         !optimum transpiration air temperature.
-    REAL(rkind)    :: HVT          !top of canopy (m) ( Assigned in REDPRM )
-    REAL(rkind)    :: HVB          !bottom of canopy (m) ( Assigned in REDPRM )
-    REAL(rkind)    :: SAIM(12)     !monthly stem area index, one-sided ( Assigned in REDPRM )
-    REAL(rkind)    :: LAIM(12)     !monthly leaf area index, one-sided ( Assigned in REDPRM )
-    ! From the SOILPARM.TBL tables, as functions of soil category.
-    REAL(rkind)    :: BEXP         !B parameter ( Assigned in REDPRM )
-    REAL(rkind)    :: SMCDRY       !dry soil moisture threshold where direct evap from top
-                                   !layer ends (volumetric) ( Assigned in REDPRM )
-    REAL(rkind)    :: F1           !soil thermal diffusivity/conductivity coef ( Assigned in REDPRM )
-    REAL(rkind)    :: SMCMAX       !porosity, saturated value of soil moisture (volumetric)
-    REAL(rkind)    :: SMCREF       !reference soil moisture (field capacity) (volumetric) ( Assigned in REDPRM )
-    REAL(rkind)    :: PSISAT       !saturated soil matric potential ( Assigned in REDPRM )
-    REAL(rkind)    :: DKSAT        !saturated soil hydraulic conductivity ( Assigned in REDPRM )
-    REAL(rkind)    :: DWSAT        !saturated soil hydraulic diffusivity ( Assigned in REDPRM )
-    REAL(rkind)    :: SMCWLT       !wilting point soil moisture (volumetric) ( Assigned in REDPRM )
-    REAL(rkind)    :: QUARTZ       !soil quartz content ( Assigned in REDPRM )
-    ! From the GENPARM.TBL file
-    REAL(rkind)    :: SLOPE        !slope index (0 - 1) ( Assigned in REDPRM )
-    REAL(rkind)    :: CSOIL        !vol. soil heat capacity [j/m3/K] ( Assigned in REDPRM )
-    REAL(rkind)    :: ZBOT         !Depth (m) of lower boundary soil temperature ( Assigned in REDPRM )
-    REAL(rkind)    :: CZIL         !Calculate roughness length of heat ( Assigned in REDPRM )
-    REAL(rkind)    :: KDT          !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
-    REAL(rkind)    :: FRZX         !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
-  end type noahmp_context
 
 
 ! LSM GENERAL PARAMETERS
@@ -560,12 +525,12 @@ contains
   IF (SAI == 0.0) LAI = 0.0  
 
   ! Realism check: warn about no stems for vegetated land classes
-  IF ( (SAI == 0.0) .and. ( VEGTYP /= ISWATER ) .and. ( VEGTYP /= ISBARREN ) .and. ( VEGTYP /= ISSNOW ) .and. ( VEGTYP /= ISURBAN) ) THEN
+  IF ( (SAI == 0.0) .and. ( VEGTYP /= CONTEXT%ISWATER ) .and. ( VEGTYP /= CONTEXT%ISBARREN ) .and. ( VEGTYP /= CONTEXT%ISSNOW ) .and. ( VEGTYP /= ISURBAN) ) THEN
    write(*,'(A,I3,A)') ' WARNING: module_sf_noahmplsm/PHENOLOGY: Stem Area Index (SAI) = 0.0 may be unrealistic for vegetation type ',VEGTYP,'. Continuing.'
   ENDIF
   
   ! Realism check: no vegetation should exist on certain land classes
-  IF ( ( VEGTYP == ISWATER ) .or. ( VEGTYP == ISBARREN ) .or. ( VEGTYP == ISSNOW ) .or. ( VEGTYP == ISURBAN) ) THEN
+  IF ( ( VEGTYP == CONTEXT%ISWATER ) .or. ( VEGTYP == CONTEXT%ISBARREN ) .or. ( VEGTYP == CONTEXT%ISSNOW ) .or. ( VEGTYP == ISURBAN) ) THEN
      LAI  = 0.
      SAI  = 0.
   ENDIF
@@ -587,7 +552,7 @@ contains
      ELAI =  LAI*(1.-FB)
      ESAI =  SAI*(1.-FB)
 
-     IF (TV .GT. TMIN(VEGTYP)) THEN
+     IF (TV .GT. CONTEXT%TMIN) THEN
          IGS = 1.
      ELSE
          IGS = 0.
@@ -834,8 +799,8 @@ contains
     VAI = ELAI + ESAI
     WL  = ELAI / MAX(VAI,MPE)
     WS  = ESAI / MAX(VAI,MPE)
-    RHO(IB) = MAX(RHOL(VEGTYP,IB)*WL+RHOS(VEGTYP,IB)*WS, MPE)
-    TAU(IB) = MAX(TAUL(VEGTYP,IB)*WL+TAUS(VEGTYP,IB)*WS, MPE)
+    RHO(IB) = MAX(CONTEXT%RHOL(IB)*WL+CONTEXT%RHOS(IB)*WS, MPE)
+    TAU(IB) = MAX(CONTEXT%TAUL(IB)*WL+CONTEXT%TAUS(IB)*WS, MPE)
   END DO
 
 ! snow age
@@ -1319,13 +1284,13 @@ contains
          KOPEN   = 1.0
      ELSE
          IF(OPT_RAD == 1) THEN
-           DENFVEG = -LOG(MAX(1.0-FVEG,0.01))/(PAI*RC(VEGTYP)**2)
+           DENFVEG = -LOG(MAX(1.0-FVEG,0.01))/(PAI*CONTEXT%RC**2)
            HD      = CONTEXT%HVT - CONTEXT%HVB
            BB      = 0.5 * HD
-           THETAP  = ATAN(BB/RC(VEGTYP) * TAN(ACOS(MAX(0.01,COSZ))) )
-           ! BGAP    = EXP(-DEN(VEGTYP) * PAI * RC(VEGTYP)**2/COS(THETAP) )
-           BGAP    = EXP(-DENFVEG * PAI * RC(VEGTYP)**2/COS(THETAP) )
-           FA      = VAI/(1.33 * PAI * RC(VEGTYP)**3 *(BB/RC(VEGTYP))*DENFVEG)
+           THETAP  = ATAN(BB/CONTEXT%RC * TAN(ACOS(MAX(0.01,COSZ))) )
+           ! BGAP    = EXP(-DEN(VEGTYP) * PAI * CONTEXT%RC**2/COS(THETAP) )
+           BGAP    = EXP(-DENFVEG * PAI * CONTEXT%RC**2/COS(THETAP) )
+           FA      = VAI/(1.33 * PAI * CONTEXT%RC**3 *(BB/CONTEXT%RC)*DENFVEG)
            NEWVAI  = HD*FA
            WGAP    = (1.0-BGAP) * EXP(-0.5*NEWVAI/COSZ)
            GAP     = MIN(1.0-FVEG, BGAP+WGAP)
@@ -1352,7 +1317,7 @@ contains
 ! weights of leaf and stem values.
 
      COSZI  = MAX(0.001, COSZ)
-     CHIL   = MIN( MAX(XL(VEGTYP), -0.4), 0.6)
+     CHIL   = MIN( MAX(CONTEXT%XL, -0.4), 0.6)
      IF (ABS(CHIL) .LE. 0.01) CHIL = 0.01
      PHI1   = 0.5 - 0.633*CHIL - 0.330*CHIL*CHIL
      PHI2   = 0.877 * (1.-2.*PHI1)
@@ -1469,7 +1434,7 @@ contains
 ! ==================================================================================================
   ! ==================================================================================================
 ! ----------------------------------------------------------------------
-  SUBROUTINE STOMATA (VEGTYP  ,MPE     ,APAR    ,FOLN             , & !in
+  SUBROUTINE STOMATA (CONTEXT ,MPE     ,APAR    ,FOLN             , & !in
                       TV      ,EI0     ,EA      ,SFCTMP  ,SFCPRS  , & !in
                       O2      ,CO2     ,IGS     ,BTRAN   ,RB      , & !in
                       RS      ,PSN     )                              !out
@@ -1479,7 +1444,7 @@ contains
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
 ! input
-      INTEGER,INTENT(IN)  :: VEGTYP !vegetation physiology type
+      type(noahmp_context), intent(in) :: CONTEXT
 
       REAL(rkind), INTENT(IN)    :: IGS    !growing season index (0=off, 1=on)
       REAL(rkind), INTENT(IN)    :: MPE    !prevents division by zero errors
@@ -1552,24 +1517,24 @@ contains
           EI = EI0
          endif
          CF = SFCPRS/(8.314*SFCTMP)*1.e06
-         RS = 1./(BP(VEGTYP)*BTRAN) * CF    ! MPC change: include BTRAN multiplier
+         RS = 1./(CONTEXT%BP*BTRAN) * CF    ! MPC change: include BTRAN multiplier
          PSN = 0.
 
          IF (APAR .LE. 0.) RETURN
 
-         FNF = MIN( FOLN/MAX(MPE,FOLNMX(VEGTYP)), 1.0 )
+         FNF = MIN( FOLN/MAX(MPE,CONTEXT%FOLNMX), 1.0 )
          TC  = TV-TFRZ
          PPF = 4.6*APAR
-         J   = PPF*QE25(VEGTYP)
-         KC  = KC25(VEGTYP) * F1(AKC(VEGTYP),TC)
-         KO  = KO25(VEGTYP) * F1(AKO(VEGTYP),TC)
+         J   = PPF*CONTEXT%QE25
+         KC  = CONTEXT%KC25 * F1(CONTEXT%AKC,TC)
+         KO  = CONTEXT%KO25 * F1(CONTEXT%AKO,TC)
          AWC = KC * (1.+O2/KO)
          CP  = 0.5*KC/KO*O2*0.21
-         VCMX = VCMX25(VEGTYP) / F2(TC) * FNF * BTRAN * F1(AVCMX(VEGTYP),TC)
+         VCMX = CONTEXT%VCMX25 / F2(TC) * FNF * BTRAN * F1(CONTEXT%AVCMX,TC)
 
 ! first guess ci
 
-         CI = 0.7*CO2*C3PSN(VEGTYP) + 0.4*CO2*(1.-C3PSN(VEGTYP))
+         CI = 0.7*CO2*CONTEXT%C3PSN + 0.4*CO2*(1.-CONTEXT%C3PSN)
 
 ! rb: s/m -> s m**2 / umol
 
@@ -1577,21 +1542,21 @@ contains
 
 ! constrain ea
 
-         CEA = MAX(0.25*EI*C3PSN(VEGTYP)+0.40*EI*(1.-C3PSN(VEGTYP)), MIN(EA,EI) )
+         CEA = MAX(0.25*EI*CONTEXT%C3PSN+0.40*EI*(1.-CONTEXT%C3PSN), MIN(EA,EI) )
 
 ! ci iteration
 !jref: C3PSN is equal to 1 for all veg types.
        DO ITER = 1, NITER
 
-            WJ = MAX(CI-CP,0.)*J/(CI+2.*CP)*C3PSN(VEGTYP)  + J*(1.-C3PSN(VEGTYP))
-            WC = MAX(CI-CP,0.)*VCMX/(CI+AWC)*C3PSN(VEGTYP) + VCMX*(1.-C3PSN(VEGTYP))
-            WE = 0.5*VCMX*C3PSN(VEGTYP) + 4000.*VCMX*CI/SFCPRS*(1.-C3PSN(VEGTYP))
+            WJ = MAX(CI-CP,0.)*J/(CI+2.*CP)*CONTEXT%C3PSN  + J*(1.-CONTEXT%C3PSN)
+            WC = MAX(CI-CP,0.)*VCMX/(CI+AWC)*CONTEXT%C3PSN + VCMX*(1.-CONTEXT%C3PSN)
+            WE = 0.5*VCMX*CONTEXT%C3PSN + 4000.*VCMX*CI/SFCPRS*(1.-CONTEXT%C3PSN)
             PSN = MIN(WJ,WC,WE) * IGS
 
             CS = MAX( CO2-1.37*RLB*SFCPRS*PSN, MPE )
 
-            A = MP(VEGTYP)*PSN*SFCPRS*CEA / (CS*EI) + BTRAN*BP(VEGTYP)      ! MPC change: include BTRAN multiplier for 2nd term
-            B = ( MP(VEGTYP)*PSN*SFCPRS/CS + BTRAN*BP(VEGTYP) ) * RLB - 1.  ! MPC change: include BTRAN multiplier for 2nd term in brackets
+            A = CONTEXT%MP*PSN*SFCPRS*CEA / (CS*EI) + BTRAN*CONTEXT%BP      ! MPC change: include BTRAN multiplier for 2nd term
+            B = ( CONTEXT%MP*PSN*SFCPRS/CS + BTRAN*CONTEXT%BP ) * RLB - 1.  ! MPC change: include BTRAN multiplier for 2nd term in brackets
             C = -RLB
             IF (B .GE. 0.) THEN
                Q = -0.5*( B + SQRT(B*B-4.*A*C) )
@@ -1719,7 +1684,9 @@ contains
   SUBROUTINE REDPRM (VEGTYP,SOILTYP,SLOPETYP,NSOIL,ISURBAN,CONTEXT)
 
 !niu  use module_sf_noahlsm_param_init
-    USE NOAHMP_VEG_PARAMETERS,only:HVT,HVB,SAIM,LAIM
+    USE NOAHMP_VEG_PARAMETERS, only: HVT,HVB,SAIM,LAIM,ISWATER,ISBARREN,ISSNOW, &
+                                     TMIN,RC,XL,BP,FOLNMX,QE25,KC25,AKC,KO25,AKO, &
+                                     VCMX25,AVCMX,C3PSN,MP,RHOL,RHOS,TAUL,TAUS
 
     IMPLICIT NONE
 ! ----------------------------------------------------------------------
@@ -1875,6 +1842,28 @@ contains
 ! ----------------------------------------------------------------------
 ! COPY THIS VEGETATION TYPE'S ENTRIES FROM THE VEGETATION TABLES
 ! ----------------------------------------------------------------------
+    CONTEXT%ISWATER = ISWATER
+    CONTEXT%ISBARREN = ISBARREN
+    CONTEXT%ISSNOW = ISSNOW
+    CONTEXT%ISURBAN = ISURBAN
+    CONTEXT%TMIN = TMIN(VEGTYP)
+    CONTEXT%RC = RC(VEGTYP)
+    CONTEXT%XL = XL(VEGTYP)
+    CONTEXT%BP = BP(VEGTYP)
+    CONTEXT%FOLNMX = FOLNMX(VEGTYP)
+    CONTEXT%QE25 = QE25(VEGTYP)
+    CONTEXT%KC25 = KC25(VEGTYP)
+    CONTEXT%AKC = AKC(VEGTYP)
+    CONTEXT%KO25 = KO25(VEGTYP)
+    CONTEXT%AKO = AKO(VEGTYP)
+    CONTEXT%VCMX25 = VCMX25(VEGTYP)
+    CONTEXT%AVCMX = AVCMX(VEGTYP)
+    CONTEXT%C3PSN = C3PSN(VEGTYP)
+    CONTEXT%MP = MP(VEGTYP)
+    CONTEXT%RHOL = RHOL(VEGTYP,:)
+    CONTEXT%RHOS = RHOS(VEGTYP,:)
+    CONTEXT%TAUL = TAUL(VEGTYP,:)
+    CONTEXT%TAUS = TAUS(VEGTYP,:)
     CONTEXT%HVT     = HVT(VEGTYP)
     CONTEXT%HVB     = HVB(VEGTYP)
     CONTEXT%SAIM(:) = SAIM(VEGTYP,:)

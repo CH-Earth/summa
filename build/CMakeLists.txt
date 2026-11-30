@@ -30,7 +30,7 @@ option(USE_SUNDIALS "Use IDA solver from SUNDIALS suite" OFF)
 option(USE_NEXTGEN "Use NextGen Framework" OFF)
 option(USE_NGEN_FORCING "Use framework-supplied forcing when USE_NEXTGEN=ON" ON)
 option(USE_NGEN_OUTPUT "Use framework-managed output when USE_NEXTGEN=ON" ON)
-option(USE_CONCURRENT_BMI "Allow one concurrently stepping BMI instance per GRU" OFF)
+option(SUMMA_ENABLE_OPENMP "Build SUMMA with Fortran OpenMP" OFF)
 option(USE_OPENWQ "Use OpenWQ Framework" OFF)
 option(USE_MPI "Use MPI parallelization" OFF)
 option(USE_TOML "Build the TOML configuration reader (needed for -c)" OFF)
@@ -68,6 +68,11 @@ set(PARALLEL_DIR ${F_MASTER}/build/source/parallel)
 
 # Handle optional external libraries
 
+if (SUMMA_ENABLE_OPENMP)
+    find_package(OpenMP REQUIRED COMPONENTS Fortran)
+    link_libraries(OpenMP::OpenMP_Fortran)
+endif()
+
 # SUNDIALS
 if (USE_SUNDIALS)
     message("ENABLING SUNDIALS")
@@ -78,9 +83,6 @@ if (USE_SUNDIALS)
 endif()
 
 # NextGen
-if(USE_CONCURRENT_BMI AND NOT (USE_NEXTGEN AND USE_NGEN_FORCING AND USE_NGEN_OUTPUT))
-    message(FATAL_ERROR "Concurrent BMI requires USE_NEXTGEN, USE_NGEN_FORCING and USE_NGEN_OUTPUT")
-endif()
 if (USE_NEXTGEN)
     message("ENABLING NEXTGEN")
     add_compile_definitions(NGEN_ACTIVE)
@@ -89,12 +91,6 @@ if (USE_NEXTGEN)
     endif()
     if (USE_NGEN_OUTPUT)
         add_compile_definitions(NGEN_OUTPUT_ACTIVE)
-    endif()
-    if(USE_CONCURRENT_BMI)
-        add_compile_definitions(CONCURRENT_BMI)
-        # Solver workspaces use Fortran OpenMP threadprivate storage.
-        find_package(OpenMP REQUIRED COMPONENTS Fortran)
-        link_libraries(OpenMP::OpenMP_Fortran)
     endif()
     set(SUMMA_ISO_C_FORTRAN_BMI_ROOT
         "${CMAKE_CURRENT_SOURCE_DIR}/../iso_c_fortran_bmi"
@@ -376,7 +372,7 @@ file(APPEND ${VERSIONFILE} "character(len=64), parameter     :: gitHash = '${GIT
 # Build SUMMA_NOAHMP Object
 add_library(SUMMA_NOAHMP OBJECT ${NOAHMP} ${NRUTIL})
 target_compile_options(SUMMA_NOAHMP PRIVATE ${FLAGS_NOAH})
-target_link_libraries(SUMMA_NOAHMP PUBLIC SUMMA_NRTYPE)
+target_link_libraries(SUMMA_NOAHMP PUBLIC SUMMA_DATA_TYPES)
 set_target_properties(SUMMA_NOAHMP PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/summa_noahmp_mod)
 target_include_directories(SUMMA_NOAHMP PUBLIC ${CMAKE_BINARY_DIR}/summa_noahmp_mod)
 

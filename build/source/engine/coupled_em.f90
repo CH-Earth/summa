@@ -19,11 +19,12 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module coupled_em_module
+USE data_types, only: physics_settings
 
 ! data types
 USE nr_type
 USE data_types,only:&
-                    var_i,               & ! x%var(:)                (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,               & ! x%var(:)                (rkind)
                     var_ilength,         & ! x%var(:)%dat            (i4b)
                     var_dlength,         & ! x%var(:)%dat            (rkind)
@@ -61,13 +62,8 @@ USE globalData,only:prog_meta              ! metadata on the model prognostic va
 USE globalData,only:averageFlux_meta       ! metadata on the timestep-average model flux structure
 
 ! global data
-USE globalData,only:data_step              ! length of time steps for the outermost timeloop
-USE globalData,only:model_decisions        ! model decision structure
 USE globalData,only:globalPrintFlag        ! the global print flag
 USE globalData,only:realMissing            ! missing real number
-USE globalData,only:maxSnowLayers          ! maximum number of snow layers
-USE globalData,only:maxLakeLayers          ! maximum number of lake layers
-USE globalData,only:maxGlceLayers          ! maximum number of glacier ice layers
 USE globalData,only:icefrz_mult            ! freezing curve scaling factor multipier of snow to ice, closer to a step function since ice does not hold water
 
 ! look-up values for the maximum interception capacity
@@ -121,7 +117,7 @@ contains
 ! ************************************************************************************************
 ! public subroutine coupled_em: run the coupled energy-mass model for one timestep
 ! ************************************************************************************************
-subroutine coupled_em(&
+subroutine coupled_em(physics, data_step, &
                       ! model control
                       hruId,             & ! intent(in):    hruId
                       dt_init,           & ! intent(inout): used to initialize the size of the sub-step
@@ -176,6 +172,8 @@ subroutine coupled_em(&
   ! * dummy variables
   ! -------------------------------------------------------------------------------------------------------------------------
   ! input-output: control
+  type(physics_settings), intent(in) :: physics
+  real(rkind), intent(in) :: data_step
   integer(i8b),intent(in)              :: hruId                    ! hruId
   real(rkind),intent(inout)            :: dt_init                  ! used to initialize the size of the sub-step
   integer(i4b),intent(in)              :: dt_init_factor           ! Used to adjust the length of the timestep in the event of a failure
@@ -183,7 +181,7 @@ subroutine coupled_em(&
   real(rkind),intent(in)               :: fracJulDay               ! fractional julian days since the start of year
   integer(i4b),intent(in)              :: yearLength               ! number of days in the current year
   ! data structures (input)
-  type(var_i),intent(in)               :: type_data                ! type of vegetation and soil
+  type(hru_properties),intent(in)      :: type_data                ! type of vegetation and soil
   type(var_d),intent(in)               :: attr_data                ! spatial attributes
   type(var_d),intent(in)               :: forc_data                ! model forcing data
   type(var_dlength),intent(in)         :: mpar_data                ! model parameters
@@ -340,14 +338,14 @@ subroutine coupled_em(&
   CALL system_clock(i_start)
 
   ! check that the decision is supported
-  if(model_decisions(iLookDECISIONS%groundwatr)%iDecision==bigBucket .and. &
-      model_decisions(iLookDECISIONS%spatial_gw)%iDecision/=localColumn)then
+  if(physics%decisions(iLookDECISIONS%groundwatr)%iDecision==bigBucket .and. &
+      physics%decisions(iLookDECISIONS%spatial_gw)%iDecision/=localColumn)then
     message=trim(message)//'expect "spatial_gw" decision to equal localColumn when "groundwatr" decision is bigBucket'
     err=20; return
   endif
 
   ! check if the aquifer is included
-  includeAquifer = (model_decisions(iLookDECISIONS%groundwatr)%iDecision==bigBucket)
+  includeAquifer = (physics%decisions(iLookDECISIONS%groundwatr)%iDecision==bigBucket)
   if (indx_data%var(iLookINDEX%nGlce)%dat(1) > 0) includeAquifer = .false. ! no aquifer in glacier domain
 
   ! initialize variables
@@ -417,8 +415,8 @@ subroutine coupled_em(&
     ! associate local variables with information in the data structures
     associate(&
     ! model decisions
-    ixNumericalMethod    => model_decisions(iLookDECISIONS%num_method)%iDecision     ,& ! choice of numerical solver
-    ixNrgConserv         => model_decisions(iLookDECISIONS%nrgConserv)%iDecision     ,& ! choice of variable in either energy backward Euler residual or IDA state variable
+    ixNumericalMethod    => physics%decisions(iLookDECISIONS%num_method)%iDecision     ,& ! choice of numerical solver
+    ixNrgConserv         => physics%decisions(iLookDECISIONS%nrgConserv)%iDecision     ,& ! choice of variable in either energy backward Euler residual or IDA state variable
     ! state variables in the vegetation canopy
     scalarCanopyLiq      => prog_data%var(iLookPROG%scalarCanopyLiq)%dat(1)          ,& ! canopy liquid water (kg m-2)
     scalarCanopyIce      => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1)          ,& ! canopy ice content (kg m-2)
@@ -548,7 +546,7 @@ subroutine coupled_em(&
     call vegPhenlgy(&
                     ! model control
                     nSnow,                       & ! intent(in):    number of snow layers
-                    model_decisions,             & ! intent(in):    model decisions
+                    physics%decisions,             & ! intent(in):    model decisions
                     fracJulDay,                  & ! intent(in):    fractional julian days since the start of year
                     yearLength,                  & ! intent(in):    number of days in the current year
                     noVeg,                       & ! intent(out):   flag to denote that no vegetation exists (lake or glacier)
@@ -586,7 +584,7 @@ subroutine coupled_em(&
     ! NOTE 1: this is used to compute the snow fraction on the canopy, as used in *BOTH* the radiation AND canopy sublimation routines
     ! NOTE 2: this is a different variable than the max ice used in the throughfall (snow interception) calculations
     ! NOTE 3: use maximum per unit leaf area storage capacity for snow (kg m-2)
-    select case(model_decisions(iLookDECISIONS%snowIncept)%iDecision)
+    select case(physics%decisions(iLookDECISIONS%snowIncept)%iDecision)
       case(lightSnow);  diag_data%var(iLookDIAG%scalarCanopyIceMax)%dat(1) = exposedVAI*mpar_data%var(iLookPARAM%refInterceptCapSnow)%dat(1)
       case(stickySnow); diag_data%var(iLookDIAG%scalarCanopyIceMax)%dat(1) = exposedVAI*mpar_data%var(iLookPARAM%refInterceptCapSnow)%dat(1)*4._rkind
       case default; message=trim(message)//'unable to identify option for maximum branch interception capacity'; err=20; return
@@ -632,7 +630,7 @@ subroutine coupled_em(&
                     data_step,                   & ! intent(in): model time step (s)
                     (nSnow>0),                   & ! intent(in): logical flag to denote if snow is present
                     ! input/output: data structures
-                    model_decisions,             & ! intent(in):    model decisions
+                    physics%decisions,             & ! intent(in):    model decisions
                     mpar_data,                   & ! intent(in):    model parameters
                     flux_data,                   & ! intent(in):    model flux variables
                     diag_data,                   & ! intent(inout): model diagnostic variables for a local HRU
@@ -643,7 +641,7 @@ subroutine coupled_em(&
 
     ! *** compute canopy sw radiation fluxes...
     ! -----------------------------------------
-    call vegSWavRad(&
+    call vegSWavRad(physics%decisions, &
                     data_step,                    & ! intent(in):    time step (s) -- only used in Noah-MP radiation, to compute albedo
                     nSnow,                        & ! intent(in):    number of snow layers
                     nLake,                        & ! intent(in):    number of lake layers
@@ -670,7 +668,7 @@ subroutine coupled_em(&
                     exposedVAI,                  & ! intent(in): exposed vegetation area index (m2 m-2)
                     computeVegFlux,              & ! intent(in): flag to denote if computing energy flux over vegetation
                     ! input/output: data structures
-                    model_decisions,             & ! intent(in):    model decisions
+                    physics%decisions,             & ! intent(in):    model decisions
                     forc_data,                   & ! intent(in):    model forcing data
                     mpar_data,                   & ! intent(in):    model parameters
                     diag_data,                   & ! intent(in):    model diagnostic variables for a local HRU
@@ -819,19 +817,19 @@ subroutine coupled_em(&
 
         ! *** merge/sub-divide snow/firn/ice layers...
         ! -----------------------------------
-        maxSnowIceLayers = maxSnowLayers
+        maxSnowIceLayers = physics%maxSnowLayers
         if (nSnow==0)then
           if (nLake>0)then
-            maxSnowIceLayers = maxLakeLayers ! merging lake ice layers
+            maxSnowIceLayers = physics%maxLakeLayers ! merging lake ice layers
           else 
-            if (nGlce>0) maxSnowIceLayers = maxGlceLayers ! merging glacier ice layers
+            if (nGlce>0) maxSnowIceLayers = physics%maxGlceLayers ! merging glacier ice layers
           end if
         end if
         call volicePack(&
                         ! input/output: model data structures
                         maxSnowIceLayers,           & ! intent(in):    maximum number of snow/firn/ice layers
                         doLayerMerge,               & ! intent(in):    flag to force merge of snow layers
-                        model_decisions,            & ! intent(in):    model decisions
+                        physics%decisions,            & ! intent(in):    model decisions
                         mpar_data,                  & ! intent(in):    model parameters
                         lookup_data,                & ! intent(in):    lookup tables
                         indx_data,                  & ! intent(inout): type of each layer
@@ -964,7 +962,7 @@ subroutine coupled_em(&
                         ! output: error control
                         err,cmessage)             ! intent(out): error control
         if(err/=0)then; err=55; message=trim(message)//trim(cmessage); return; end if
-        call init_thermConductivity(&
+        call init_thermConductivity(physics%decisions, &
                           ! input/output: data structures
                           mpar_data,              & ! intent(in):    model parameters
                           indx_data,              & ! intent(in):    model layer indices
@@ -1125,7 +1123,7 @@ subroutine coupled_em(&
                       flux_data,                              & ! intent(inout): model fluxes for a local HRU
                       bvar_data,                              & ! intent(in):    model variables for the local basin
                       lookup_data,                            & ! intent(in):    lookup tables
-                      model_decisions,                        & ! intent(in):    model decisions
+                      physics%decisions,                        & ! intent(in):    model decisions
                       ! output: model control
                       dtMultiplier,                           & ! intent(out):   substep multiplier (-)
                       tooMuchMelt,                            & ! intent(out):   flag to denote that ice is insufficient to support melt
@@ -1415,7 +1413,7 @@ subroutine coupled_em(&
             bal_glce = .true.
         end select
       end do
-      if (model_decisions(iLookDECISIONS%groundwatr)%iDecision == bigBucket) bal_aq = .true. ! aquifer does not change existance with time steps
+      if (physics%decisions(iLookDECISIONS%groundwatr)%iDecision == bigBucket) bal_aq = .true. ! aquifer does not change existance with time steps
 
       if(do_outer)then
         deallocate(innerBalanceLayerNrg)
@@ -2028,8 +2026,8 @@ contains
     call layerDivide(&
                   ! input/output: model data structures
                   .true.,                      & ! intent(in):    flag to denote that we are dividing glacier ice layers
-                  maxGlceLayers,               & ! intent(in):    maximum number of ice layers
-                  model_decisions,             & ! intent(in):    model decisions
+                  physics%maxGlceLayers,               & ! intent(in):    maximum number of ice layers
+                  physics%decisions,             & ! intent(in):    model decisions
                   mpar_data,                   & ! intent(in):    model parameters
                   indx_data,                   & ! intent(inout): type of each layer
                   prog_data,                   & ! intent(inout): model prognostic variables for a local HRU

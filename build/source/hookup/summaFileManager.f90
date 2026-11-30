@@ -31,33 +31,81 @@ implicit none
 public
 ! summa-wide pathlength
 integer(i4b),parameter       :: summaPathLen=4096
+! Shared by the initial declarations and the reset before BMI initialization.
+character(*), parameter, private :: default_control_vrs = 'SUMMA_FILE_MANAGER_V3.0.0'
+character(*), parameter, private :: default_sim_start_tm = '2000-01-01 00:00'
+character(*), parameter, private :: default_sim_end_tm = '2000-01-01 00:00'
+character(*), parameter, private :: default_nc_time_zone = 'utcTime'
+character(*), parameter, private :: default_settings_path = 'settings/'
+character(*), parameter, private :: default_state_path = ''
+character(*), parameter, private :: default_forcing_path = 'forcing/default/'
+character(*), parameter, private :: default_output_path = 'output/default/'
+character(*), parameter, private :: default_m_decisions = 'summa_zDecisions.txt'
+character(*), parameter, private :: default_output_control = 'summa_zLocalModelVarMeta.txt'
+character(*), parameter, private :: default_local_attributes = 'summa_zLocalAttributes.txt'
+character(*), parameter, private :: default_localparam_info = 'summa_zLocalParamInfo.txt'
+character(*), parameter, private :: default_basinparam_info = 'summa_zBasinParamInfo.txt'
+character(*), parameter, private :: default_vegparm = 'VEGPARM.TBL'
+character(*), parameter, private :: default_soilparm = 'SOILPARM.TBL'
+character(*), parameter, private :: default_genparm = 'GENPARM.TBL'
+character(*), parameter, private :: default_mptable = 'MPTABLE.TBL'
+character(*), parameter, private :: default_forcing_filelist = 'summa_zForcingFileList.txt'
+character(*), parameter, private :: default_model_initcond = 'summa_zInitialCond.txt'
+character(*), parameter, private :: default_parameter_trial = 'summa_zParamTrial.txt'
+character(*), parameter, private :: default_output_prefix = 'summa_output_'
+
 ! defines the time of the run
-CHARACTER(LEN=summaPathLen)  :: CONTROL_VRS      = 'SUMMA_FILE_MANAGER_V3.0.0'      ! control version
-CHARACTER(LEN=summaPathLen)  :: SIM_START_TM     = '2000-01-01 00:00'               ! simulation start time
-CHARACTER(LEN=summaPathLen)  :: SIM_END_TM       = '2000-01-01 00:00'               ! simulation end time
-CHARACTER(LEN=summaPathLen)  :: NC_TIME_ZONE     = 'utcTime'                        ! time zone info
+CHARACTER(LEN=summaPathLen)  :: CONTROL_VRS      = default_control_vrs              ! control version
+CHARACTER(LEN=summaPathLen)  :: SIM_START_TM     = default_sim_start_tm             ! simulation start time
+CHARACTER(LEN=summaPathLen)  :: SIM_END_TM       = default_sim_end_tm               ! simulation end time
+CHARACTER(LEN=summaPathLen)  :: NC_TIME_ZONE     = default_nc_time_zone             ! time zone info
 ! defines the path for data files (and default values)
-CHARACTER(LEN=summaPathLen)  :: SETTINGS_PATH    = 'settings/'                      ! settings dir path
-CHARACTER(LEN=summaPathLen)  :: STATE_PATH       = ''                               ! state file / init. cond. dir path (if omitted, defaults 
+CHARACTER(LEN=summaPathLen)  :: SETTINGS_PATH    = default_settings_path            ! settings dir path
+CHARACTER(LEN=summaPathLen)  :: STATE_PATH       = default_state_path               ! state file / init. cond. dir path (if omitted, defaults
                                                                                     !   to SETTINGS_PATH for input, OUTPATH for output)
-CHARACTER(LEN=summaPathLen)  :: FORCING_PATH     = 'forcing/default/'               ! input_dir_path
-CHARACTER(LEN=summaPathLen)  :: OUTPUT_PATH      = 'output/default/'                ! output_dir_path
+CHARACTER(LEN=summaPathLen)  :: FORCING_PATH     = default_forcing_path             ! input_dir_path
+CHARACTER(LEN=summaPathLen)  :: OUTPUT_PATH      = default_output_path              ! output_dir_path
 ! define name of control files    (and default values)
-CHARACTER(LEN=summaPathLen)  :: M_DECISIONS      = 'summa_zDecisions.txt'           ! definition of model decisions
-CHARACTER(LEN=summaPathLen)  :: OUTPUT_CONTROL   = 'summa_zLocalModelVarMeta.txt'   ! metadata for model variables
-CHARACTER(LEN=summaPathLen)  :: LOCAL_ATTRIBUTES = 'summa_zLocalAttributes.txt'     ! local attributes
-CHARACTER(LEN=summaPathLen)  :: LOCALPARAM_INFO  = 'summa_zLocalParamInfo.txt'      ! default values and constraints for local model parameters
-CHARACTER(LEN=summaPathLen)  :: BASINPARAM_INFO  = 'summa_zBasinParamInfo.txt'      ! default values and constraints for basin model parameters
-CHARACTER(LEN=summaPathLen)  :: VEGPARM          = 'VEGPARM.TBL'                    ! noah vegetation parameter table
-CHARACTER(LEN=summaPathLen)  :: SOILPARM         = 'SOILPARM.TBL'                   ! noah soil parameter table
-CHARACTER(LEN=summaPathLen)  :: GENPARM          = 'GENPARM.TBL'                    ! noah general parameter table
-CHARACTER(LEN=summaPathLen)  :: MPTABLE          = 'MPTABLE.TBL'                    ! noah mp parameter table
-CHARACTER(LEN=summaPathLen)  :: FORCING_FILELIST = 'summa_zForcingFileList.txt'     ! list of focing files for each HRU
-CHARACTER(LEN=summaPathLen)  :: MODEL_INITCOND   = 'summa_zInitialCond.txt'         ! model initial conditions
-CHARACTER(LEN=summaPathLen)  :: PARAMETER_TRIAL  = 'summa_zParamTrial.txt'          ! trial values for model parameters
-CHARACTER(LEN=summaPathLen)  :: OUTPUT_PREFIX    = 'summa_output_'                  ! prefix for the output file
+CHARACTER(LEN=summaPathLen)  :: M_DECISIONS      = default_m_decisions              ! definition of model decisions
+CHARACTER(LEN=summaPathLen)  :: OUTPUT_CONTROL   = default_output_control           ! metadata for model variables
+CHARACTER(LEN=summaPathLen)  :: LOCAL_ATTRIBUTES = default_local_attributes         ! local attributes
+CHARACTER(LEN=summaPathLen)  :: LOCALPARAM_INFO  = default_localparam_info          ! default values and constraints for local model parameters
+CHARACTER(LEN=summaPathLen)  :: BASINPARAM_INFO  = default_basinparam_info          ! default values and constraints for basin model parameters
+CHARACTER(LEN=summaPathLen)  :: VEGPARM          = default_vegparm                  ! noah vegetation parameter table
+CHARACTER(LEN=summaPathLen)  :: SOILPARM         = default_soilparm                 ! noah soil parameter table
+CHARACTER(LEN=summaPathLen)  :: GENPARM          = default_genparm                  ! noah general parameter table
+CHARACTER(LEN=summaPathLen)  :: MPTABLE          = default_mptable                  ! noah mp parameter table
+CHARACTER(LEN=summaPathLen)  :: FORCING_FILELIST = default_forcing_filelist         ! list of focing files for each HRU
+CHARACTER(LEN=summaPathLen)  :: MODEL_INITCOND   = default_model_initcond           ! model initial conditions
+CHARACTER(LEN=summaPathLen)  :: PARAMETER_TRIAL  = default_parameter_trial          ! trial values for model parameters
+CHARACTER(LEN=summaPathLen)  :: OUTPUT_PREFIX    = default_output_prefix            ! prefix for the output file
 
 contains
+
+! Each BMI file manager starts with the defaults for a fresh SUMMA run.
+subroutine resetFileManagerDefaults()
+  CONTROL_VRS = default_control_vrs
+  SIM_START_TM = default_sim_start_tm
+  SIM_END_TM = default_sim_end_tm
+  NC_TIME_ZONE = default_nc_time_zone
+  SETTINGS_PATH = default_settings_path
+  STATE_PATH = default_state_path
+  FORCING_PATH = default_forcing_path
+  OUTPUT_PATH = default_output_path
+  M_DECISIONS = default_m_decisions
+  OUTPUT_CONTROL = default_output_control
+  LOCAL_ATTRIBUTES = default_local_attributes
+  LOCALPARAM_INFO = default_localparam_info
+  BASINPARAM_INFO = default_basinparam_info
+  VEGPARM = default_vegparm
+  SOILPARM = default_soilparm
+  GENPARM = default_genparm
+  MPTABLE = default_mptable
+  FORCING_FILELIST = default_forcing_filelist
+  MODEL_INITCOND = default_model_initcond
+  PARAMETER_TRIAL = default_parameter_trial
+  OUTPUT_PREFIX = default_output_prefix
+end subroutine resetFileManagerDefaults
 
 ! **************************************************************************************************
 ! public subroutine summa_SetTimesDirsAndFiles: Sets times, directories and filenames for summa run
@@ -75,7 +123,6 @@ subroutine summa_SetTimesDirsAndFiles(summaFileManagerIn,err,message)
   integer(i4b),intent(out)             :: err
   character(*),intent(out)             :: message
   ! local vars
-  character(*),parameter               :: summaFileManagerHeader='SUMMA_FILE_MANAGER_V3.0.0'
   integer(i4b),parameter               :: runinfo_fileunit=67   ! file unit for run time information
   character(len=8)                     :: cdate
   character(len=10)                    :: ctime
@@ -114,8 +161,8 @@ subroutine summa_SetTimesDirsAndFiles(summaFileManagerIn,err,message)
     select case(trim(option))
     case('controlVersion' );
       CONTROL_VRS = trim(varEntry);
-      if(trim(varEntry)/=trim(summaFileManagerHeader)) then
-        message=trim(message)//"unknown control file version in '"//trim(summaFileManagerIn)//" looking for "//trim(summaFileManagerHeader)
+      if(trim(varEntry)/=default_control_vrs) then
+        message=trim(message)//"unknown control file version in '"//trim(summaFileManagerIn)//" looking for "//default_control_vrs
         err=20
         return
       end if

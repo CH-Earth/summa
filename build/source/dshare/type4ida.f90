@@ -6,7 +6,7 @@ USE, intrinsic :: iso_c_binding
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
-                    var_i,        & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,        & ! data vector (rkind)
                     var_ilength,  & ! data vector with variable length dimension (i4b)
                     var_dlength,  & ! data vector with variable length dimension (rkind)
@@ -32,7 +32,7 @@ type data4ida
   logical(lgt)                    :: scalarSolution                  ! flag to denote if implementing the scalar solution
   type(model_options),allocatable :: model_decisions(:)              ! model decisions
   type(zLookup),pointer           :: lookup_data => null()           ! lookup tables, the caller's
-  type(var_i),pointer             :: type_data => null()             ! type of vegetation and soil, the caller's
+  type(hru_properties),pointer    :: type_data => null()             ! type of vegetation and soil, the caller's
   type(var_dlength),pointer       :: mpar_data => null()             ! model parameters, the caller's
   type(var_d),pointer             :: forc_data => null()             ! model forcing data, the caller's
   type(var_dlength),pointer       :: bvar_data => null()             ! model variables for the local basin, the caller's

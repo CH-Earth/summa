@@ -28,7 +28,6 @@ USE scratch_module,only:sizeScratch  ! size the per-thread scratch arrays
 USE multiconst,only:iden_water   ! density of water (kg m-3)
 
 ! length of the data step, the longest a layer drains before the outflow is recomputed
-USE globalData,only:data_step    ! length of the data step (s)
 USE globalData,only:verySmall    ! a small number
 
 ! derived types to define the data structures
@@ -45,7 +44,6 @@ USE var_lookup,only:iLookFLUX    ! named variables for structure elements
 USE var_lookup,only:iLookPARAM   ! named variables for structure elements
 
 ! model decision structures
-USE globalData,only:model_decisions        ! model decision structure
 USE var_lookup,only:iLookDECISIONS         ! named variables for elements of the decision structure
 
 ! look-up values for the choice of hydraulic conductivity profile
@@ -85,7 +83,7 @@ contains
 !  mLayerOutflow(iLayer) = trSoil(iLayer)*tan_slope*contourLength
 ! where contourLength is the width of a hillslope (m) parallel to a stream
 ! ************************************************************************************************
-subroutine groundwatr(&
+subroutine groundwatr(data_step, ixHcProfile, &
                       ! input: model control, state variables, and diagnostic variables
                       in_groundwatr,                          & ! intent(in): model control, state variables, and diagnostic variables
                       ! input/output: data structures
@@ -99,6 +97,8 @@ subroutine groundwatr(&
   ! ---------------------------------------------------------------------------------------
   implicit none
   ! input: model control, state variables, and diagnostic variables
+  real(rkind), intent(in) :: data_step
+  integer(i4b), intent(in) :: ixHcProfile
   type(in_type_groundwatr),intent(in)    :: in_groundwatr     ! model control, state variables, and diagnostic variables
   ! input-output: data structures
   type(var_dlength),intent(in)           :: mpar_data         ! model parameters
@@ -187,7 +187,7 @@ subroutine groundwatr(&
     ! ************************************************************************************************
 
     ! use private subroutine to compute baseflow (for multiple calls for numerical Jacobian)
-    call computBaseflow(&
+    call computBaseflow(data_step, ixHcProfile, &
                           ! input: control and state variables
                           nSnow,                   & ! intent(in):    number of snow layers
                           nLake,                   & ! intent(in):    number of lake layers
@@ -224,7 +224,7 @@ end subroutine groundwatr
 ! ***********************************************************************************************************************
 ! * private subroutine computBaseflow: compute the baseflow flux and its derivative w.r.t. volumetric liquid water content
 ! ***********************************************************************************************************************
-subroutine computBaseflow(&
+subroutine computBaseflow(data_step, ixHcProfile, &
                           ! input: control and state variables
                           nSnow,                         & ! intent(in):    number of snow layers
                           nLake,                         & ! intent(in):    number of lake layers
@@ -259,6 +259,8 @@ subroutine computBaseflow(&
   ! * dummy variables
   ! ---------------------------------------------------------------------------------------
   ! input: control and state variables
+  real(rkind), intent(in) :: data_step
+  integer(i4b), intent(in) :: ixHcProfile
   integer(i4b),intent(in)          :: nSnow                   ! number of snow layers
   integer(i4b),intent(in)          :: nLake                   ! number of lake layers
   integer(i4b),intent(in)          :: nSoil                   ! number of soil layers
@@ -386,7 +388,7 @@ subroutine computBaseflow(&
     end if
 
     ! the transmissivity profile is the vertical integral of the hydraulic conductivity profile, must match the profile satHydCond
-    ix_hc_profile = model_decisions(iLookDECISIONS%hc_profile)%iDecision
+    ix_hc_profile = ixHcProfile
     if(nGlce>0) ix_hc_profile = expLaw_profile ! must match the override in satHydCond
 
     ! the transmissivity integrals want the conductivity at the soil surface, which this ratio recovers for any profile

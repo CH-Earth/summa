@@ -19,6 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module glacAreaChange_module
+USE data_types, only: model_options
 
 ! data types
 USE nr_type
@@ -36,8 +37,6 @@ USE globalData,only:realMissing        ! missing real number
 ! constants
 USE globalData,only:verySmall          ! a small number
 USE globalData,only:thick4area         ! an arbitrary small threshold for glacier thickness to be considered as glacier area
-USE globalData,only:dJulianStart       ! julian day of start time of simulation
-USE globalData,only:data_step          ! length of time steps for the outermost timeloop
 USE multiconst,only:&
                     secprday,        & ! seconds per day
                     gravity,         & ! gravitational acceleration    (m s-2)
@@ -1393,7 +1392,7 @@ end function minus
 ! ************************************************************************************************
 ! public subroutine time_updateGlacArea: find date to update glacier domain area, elevation, and layering 
 ! ************************************************************************************************
-subroutine time_updateGlacArea(&
+subroutine time_updateGlacArea(dJulianStart, data_step, &
                          ! input
                          now_iyyy, now_im, now_id, now_ih, now_imin, & ! intent(in): current time
                          latitude,                   & ! intent(in): latitude of HRU (degrees, +N, -S)
@@ -1409,6 +1408,8 @@ subroutine time_updateGlacArea(&
   USE time_utils_module,only:compcalday                       ! convert julian day to calendar date
   ! ----- define dummy variables ------------------------------------------------------------------------------------------
   implicit none
+  real(rkind), intent(in) :: dJulianStart
+  real(rkind), intent(in) :: data_step
   integer(i4b), intent(in)        :: now_iyyy, now_im, now_id, now_ih, now_imin ! current time
   real(rkind), intent(in)         :: latitude                 ! latitude of HRU (degrees, +N, -S)
   real(rkind), intent(inout)      :: updateJulDay             ! julian day of last area update (fraction of day)
@@ -1477,7 +1478,7 @@ end subroutine time_updateGlacArea
 ! ************************************************************************************************
 ! public subroutine updateGlacDomain: update glacier domain area, elevation, and layering 
 ! ************************************************************************************************
-subroutine updateGlacDomain(&
+subroutine updateGlacDomain(model_decisions, &
                   ! input
                   iglac,               & ! intent(inout): glacier domain index
                   glac_elev,           & ! intent(in):    elevation of each glacier domain (m) per HRU
@@ -1509,6 +1510,7 @@ subroutine updateGlacDomain(&
   USE var_derive_module,only:calcHeight  ! layer heights from layer depths
   ! ----- define dummy variables ------------------------------------------------------------------------------------------
   implicit none
+  type(model_options), intent(in) :: model_decisions(:)
   integer(i4b), intent(inout)     :: iglac                   ! glacier domain index
   real(rkind), intent(in)         :: glac_elev(:)             ! elevation of each glacier domain (m) per HRU
   real(rkind), intent(in)         :: glac_area(:)             ! area of each glacier domain (m2)
@@ -1578,7 +1580,7 @@ subroutine updateGlacDomain(&
      if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
      ! recalculate vertical distribution of root density
-     call rootDensty(mpar_data,     & ! intent(in):    model parameters
+     call rootDensty(model_decisions, mpar_data,     & ! intent(in):    model parameters
                      indx_data,     & ! intent(in):    model indices
                      prog_data,     & ! intent(in):    model prognostic variables
                      diag_data,     & ! intent(inout): model diagnostic variables
@@ -1586,7 +1588,7 @@ subroutine updateGlacDomain(&
      if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
      ! recalculate saturated hydraulic conductivity in each soil layer
-     call satHydCond(mpar_data,    & ! intent(in):    model parameters
+     call satHydCond(model_decisions, mpar_data,    & ! intent(in):    model parameters
                      indx_data,    & ! intent(in):    model indices
                      prog_data,    & ! intent(in):    model prognostic variables
                      flux_data,    & ! intent(inout): model fluxes

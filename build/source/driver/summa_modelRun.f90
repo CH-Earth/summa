@@ -63,7 +63,6 @@ contains
  USE run_oneGRU_module,only:run_oneGRU                          ! module to run for one GRU
  USE time_utils_module,only:elapsedSec                          ! calculate the elapsed time
  ! global data
- USE globalData,only:model_decisions                            ! model decision structure
  ! ---------------------------------------------------------------------------------------
  ! * variables
  ! ---------------------------------------------------------------------------------------
@@ -148,7 +147,7 @@ contains
      call vegPhenlgy(&
                      ! model control
                      gru_struc(iGRU)%hruInfo(iHRU)%domInfo(iDOM)%nSnow, & ! intent(in):    number of snow layers in the HRU
-                     model_decisions,                                   & ! intent(in):    model decisions
+                     summa1_struc%physics%decisions,                    & ! intent(in):    model decisions
                      fracJulDay,                                        & ! intent(in):    fractional julian days since the start of year
                      yearLength,                                        & ! intent(in):    number of days in the current year
                      noVeg,                                             & ! intent(in):    flag to indicate if there is no vegetation
@@ -268,7 +267,7 @@ contains
   !$omp end critical(setGRU)
 
   !----- run simulation for a single GRU ----------------------------------------
-  call run_oneGRU(&
+  call run_oneGRU(summa1_struc%physics, summa1_struc%data_step, &
                   ! model control
                   gru_struc(iGRU),              & ! intent(inout): HRU information for given GRU (# HRUs, #layers)
                   dt_init%gru(iGRU),            & ! intent(inout): used to initialize the length of the sub-step for each HRU

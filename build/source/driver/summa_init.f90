@@ -41,13 +41,15 @@ USE globalData, only: isPrint        ! flag to enable informational screen/log o
 USE globalData,only:realMissing      ! missing real number
 
 ! global data 
+USE globalData, only: dJulianStart, refJulDay
+USE summaFileManager, only: NC_TIME_ZONE
 USE globalData, only: data_step      ! length of the data step (s)
 USE globalData, only: iulog          ! I/O unit for logging messages 
 
 ! output constraints
 USE globalData,only:maxLayers        ! maximum number of layers
 USE globalData,only:maxSoilLayers    ! maximum number of soil layers
-USE globalData,only:maxSnowLayers    ! maximum number of snow layers
+USE globalData,only:maxSnowLayers,maxLakeLayers,maxGlceLayers ! snow, lake, and glacier layer limits
 USE globalData,only:maxTotoLayers    ! maximum number of soil+lake+glacier-ice layers in any domain
 USE globalData,only:maxGlaciers      ! maximum number of glaciers in any GRU
 
@@ -441,8 +443,15 @@ contains
        case default; err=20; message=trim(message)//'unable to identify option for output buffer'; return
       end select
   
-      ! save the length of the data window
+      ! Capture the case settings used when advancing this model.
       summa1_struc%data_step = data_step
+      summa1_struc%physics%decisions = model_decisions
+      summa1_struc%physics%dJulianStart = dJulianStart
+      summa1_struc%physics%refJulDay = refJulDay
+      summa1_struc%physics%maxSnowLayers = maxSnowLayers
+      summa1_struc%physics%maxLakeLayers = maxLakeLayers
+      summa1_struc%physics%maxGlceLayers = maxGlceLayers
+      summa1_struc%physics%timeZone = trim(NC_TIME_ZONE)
   
       ! *****************************************************************************
       ! *** initialize mizuRoute (if mizuRoute is active)

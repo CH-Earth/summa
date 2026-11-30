@@ -19,6 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module vegLiqFlux_module
+USE data_types, only: model_options
 
 ! data types
 USE nr_type
@@ -32,7 +33,6 @@ USE data_types,only:out_type_vegLiqFlux  ! class type for intent(out) arguments
 USE var_lookup,only:iLookPARAM,iLookDIAG ! named variables for structure elements
 
 ! model decisions
-USE globalData,only:model_decisions      ! model decision structure
 USE var_lookup,only:iLookDECISIONS       ! named variables for elements of the decision structure
 
 ! decisions on canopy interception parameterization
@@ -49,7 +49,7 @@ contains
 ! ************************************************************************************************
 ! public subroutine vegLiqFlux: compute water balance for the vegetation canopy
 ! ************************************************************************************************
-subroutine vegLiqFlux(&
+subroutine vegLiqFlux(model_decisions, &
                     ! input:
                     in_vegLiqFlux,                & ! intent(in): model control, trial value, and rainfall rate
                     ! input-output: data structures
@@ -61,6 +61,7 @@ subroutine vegLiqFlux(&
   ! input
   type(in_type_vegLiqFlux)        :: in_vegLiqFlux                  ! model control, trial value, and rainfall rate
   ! input-output: data structures
+  type(model_options), intent(in) :: model_decisions(:)
   type(var_dlength),intent(in)    :: mpar_data                      ! model parameters
   type(var_dlength),intent(inout) :: diag_data                      ! model diagnostic variables for the local basin
   ! output

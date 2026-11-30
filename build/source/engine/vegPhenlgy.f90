@@ -26,13 +26,12 @@ USE nr_type
 ! global variables
 USE globalData,only:&
                     realMissing,        & ! missing value for real numbers
-                    urbanVegCategory,   & ! vegetation category for urban areas
                     minExpLogHgtFac       ! factor for minimum height of transition from the exponential to the logarithmic wind profile
 
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
-                    var_i,            & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,            & ! data vector (rkind)
                     var_dlength,      & ! data vector with variable length dimension (rkind)
                     model_options       ! defines the model decisions
@@ -97,7 +96,7 @@ contains
  real(rkind),intent(in)          :: fracJulDay          ! fractional julian days since the start of year
  integer(i4b),intent(in)         :: yearLength          ! number of days in the current year
  logical(lgt),intent(in)         :: noVeg               ! flag to indicate if there is no vegetation (lake or glacier)
- type(var_i),intent(in)          :: type_data           ! type of vegetation and soil
+ type(hru_properties),intent(in) :: type_data           ! type of vegetation and soil
  type(var_d),intent(in)          :: attr_data           ! spatial attributes
  type(var_dlength),intent(in)    :: mpar_data           ! model parameters
  type(var_dlength),intent(inout) :: prog_data           ! prognostic variables for a local HRU
@@ -188,13 +187,13 @@ contains
  ! determine vegetation phenology
  ! NOTE: recomputing phenology every sub-step accounts for changes in exposed vegetation associated with changes in snow depth
  else
-   call noahmpContext(type_data,mpar_data,context,err,cmessage)
+   call noahmpContext(model_decisions, type_data,mpar_data,context,err,cmessage)
    if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
 
    call phenology(&
                  ! input
                  vegTypeIndex,                & ! intent(in): vegetation type index
-                 urbanVegCategory,            & ! intent(in): vegetation category for urban areas
+                 context%isUrban,            & ! intent(in): vegetation category for urban areas
                  scalarSnowDepth,             & ! intent(in): snow depth on the ground surface (m)
                  scalarCanopyTemp,            & ! intent(in): temperature of the vegetation canopy at the start of the sub-step (K)
                  latitude,                    & ! intent(in): latitude

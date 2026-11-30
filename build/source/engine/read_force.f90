@@ -301,7 +301,7 @@ contains
   end do
  end if ! if time data is missing
 
- call setForcingCalendar(time_data, forcStruct, fracJulDay, yearLength, err, message)
+ call setForcingCalendar(time_data, forcStruct, refJulDay, fracJulDay, yearLength, err, message)
  if(err/=0) return
 
  ! test
@@ -319,8 +319,9 @@ contains
  end subroutine read_force
 
  ! Set the calendar and forcing timestamps for one model instance.
- subroutine setForcingCalendar(time_data, forcStruct, fracJulDay, yearLength, err, message)
+ subroutine setForcingCalendar(time_data, forcStruct, refJulDay, fracJulDay, yearLength, err, message)
  use time_utils_module, only: compJulDay
+ real(rkind), intent(in) :: refJulDay
  integer(i4b), intent(in) :: time_data(:)
  type(gru_hru_double), intent(inout) :: forcStruct
  real(rkind), intent(out) :: fracJulDay

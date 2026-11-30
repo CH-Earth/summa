@@ -18,6 +18,7 @@
 ! You should have received a copy of the GNU General Public License
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module var_derive_module
+USE data_types, only: model_options
 
 ! data types
 USE nr_type
@@ -133,9 +134,10 @@ contains
  ! **********************************************************************************************************
  ! public subroutine rootDensty: compute vertical distribution of root density
  ! **********************************************************************************************************
- subroutine rootDensty(mpar_data,indx_data,prog_data,diag_data,err,message)
+ subroutine rootDensty(model_decisions, mpar_data,indx_data,prog_data,diag_data,err,message)
  implicit none
  ! declare input variables
+ type(model_options), intent(in) :: model_decisions(:)
  type(var_dlength),intent(in)    :: mpar_data        ! data structure of model parameters for a local HRU
  type(var_ilength),intent(in)    :: indx_data        ! data structure of model indices for a local HRU
  type(var_dlength),intent(in)    :: prog_data        ! data structure of model prognostic (state) variables for a local HRU
@@ -254,9 +256,10 @@ contains
  ! **********************************************************************************************************
  ! public subroutine satHydCond: compute vertical profile of saturated hydraulic conductivity
  ! **********************************************************************************************************
- subroutine satHydCond(mpar_data,indx_data,prog_data,flux_data,err,message)
+ subroutine satHydCond(model_decisions, mpar_data,indx_data,prog_data,flux_data,err,message)
  implicit none
  ! declare input variables
+ type(model_options), intent(in) :: model_decisions(:)
  type(var_dlength),intent(in)    :: mpar_data           ! data structure of model parameters for a local HRU
  type(var_ilength),intent(in)    :: indx_data           ! data structure of model indices for a local HRU
  type(var_dlength),intent(in)    :: prog_data           ! data structure of model prognostic (state) variables for a local HRU

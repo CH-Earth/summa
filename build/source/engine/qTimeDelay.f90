@@ -24,7 +24,6 @@ module qTimeDelay_module
 USE nr_type
 
 ! constants, time information
-USE globalData,only:data_step   ! length of the data step (s)
 USE globalData,only:realMissing ! missing real number
 
 ! look-up values for the sub-grid routing method
@@ -107,7 +106,7 @@ contains
  ! *************************************************************************************************************
  ! public subroutine qGlacier: compute the time delay in glacier melt to route to stream in a basin (places runoff in future time steps)
  ! *************************************************************************************************************
- subroutine qGlacier(&
+ subroutine qGlacier(data_step, &
                      ! input
                      glacStor_kIce,         & ! storage coefficient ice reservoir (hours)
                      glacStor_kSnow,        & ! storage coefficient snow reservoir (hours)
@@ -126,6 +125,7 @@ contains
                      err,message)             ! error control
  implicit none
  ! input
+ real(rkind), intent(in) :: data_step
  real(rkind),intent(in)     :: glacStor_kIce             ! storage coefficient ice reservoir (hours)
  real(rkind),intent(in)     :: glacStor_kSnow            ! storage coefficient snow reservoir (hours)
  real(rkind),intent(in)     :: glacStor_kFirn            ! storage coefficient firn reservoir (hours)

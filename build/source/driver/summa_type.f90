@@ -24,6 +24,7 @@ MODULE summa_type
 ! *****************************************************************************
 ! * higher-level derived data types
 ! *****************************************************************************
+USE data_types, only: physics_settings
 USE nr_type                                ! variable types, etc.
 USE iso_fortran_env, only: output_unit     ! output unit (normally=6)
 
@@ -210,6 +211,7 @@ type, public :: summa1_type_dec
     ! gru2hru mapping structures
     type(gru2hru_map), allocatable   :: gru_struc(:)               ! gru2hru map
     type(hru2gru_map), allocatable   :: index_map(:)               ! hru2gru map
+    type(physics_settings)           :: physics
     ! global time step information
     real(rkind)                      :: data_step                  ! length of the data window (seconds)
     integer(i4b)                     :: n_write                    ! length of the output buffer

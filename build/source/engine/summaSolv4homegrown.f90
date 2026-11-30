@@ -26,7 +26,6 @@ USE scratch_module,only:sizeScratch  ! size the per-thread scratch arrays
 
 ! access the global print flag
 USE globalData,only:globalPrintFlag
-USE globalData,only:soilLateralFlow ! flag: soil layers drain laterally
 
 ! access missing values
 USE globalData,only:integerMissing  ! missing integer
@@ -57,7 +56,7 @@ USE multiconst,only:&
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
-                    var_i,                        & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,                        & ! data vector (rkind)
                     var_ilength,                  & ! data vector with variable length dimension (i4b)
                     var_dlength,                  & ! data vector with variable length dimension (rkind)
@@ -144,7 +143,7 @@ contains
  ! input: data structures
  type(model_options),intent(in)  :: model_decisions(:)        ! model decisions
  type(zLookup),      intent(in)  :: lookup_data               ! lookup tables
- type(var_i),        intent(in)  :: type_data                 ! type of vegetation and soil
+ type(hru_properties),        intent(in)  :: type_data                 ! type of vegetation and soil
  type(var_dlength),  intent(in)  :: mpar_data                 ! model parameters
  type(var_d),        intent(in)  :: forc_data                 ! model forcing data
  type(var_dlength),  intent(in)  :: bvar_data                 ! model variables for the local basin
@@ -325,7 +324,7 @@ contains
     ixMatrix       => in_SS4HG % ixMatrix       ,& ! intent(in): type of matrix (full or band diagonal)
     computeVegFlux => in_SS4HG % computeVegFlux  & ! intent(in): flag to indicate if computing fluxes over vegetation
     &)   
-    call in_computJacob % initialize(dt_cur,nSnow,nLake,nSoil,nGlce,nLayers,computeVegFlux,soilLateralFlow,ixMatrix)
+    call in_computJacob % initialize(dt_cur,nSnow,nLake,nSoil,nGlce,nLayers,computeVegFlux,type_data%soilLateralFlow,ixMatrix)
    end associate
   end subroutine initialize_computJacob_summaSolv4homegrown
 
@@ -360,7 +359,7 @@ contains
   real(rkind),intent(in)          :: xScale(:)                     ! characteristic scale of the state vector
   type(model_options),intent(in)  :: model_decisions(:)            ! model decisions
   type(zLookup),      intent(in)  :: lookup_data                   ! lookup tables
-  type(var_i),        intent(in)  :: type_data                     ! type of vegetation and soil
+  type(hru_properties),        intent(in)  :: type_data                     ! type of vegetation and soil
   type(var_dlength),  intent(in)  :: mpar_data                     ! model parameters
   type(var_d),        intent(in)  :: forc_data                     ! model forcing data
   type(var_dlength),  intent(in)  :: bvar_data                     ! model variables for the local basin
@@ -485,7 +484,7 @@ contains
   real(rkind),intent(in)          :: xScale(:)                    ! characteristic scale of the state vector
   type(model_options),intent(in)  :: model_decisions(:)           ! model decisions
   type(zLookup),      intent(in)  :: lookup_data                  ! lookup tables
-  type(var_i),        intent(in)  :: type_data                    ! type of vegetation and soil
+  type(hru_properties),        intent(in)  :: type_data                    ! type of vegetation and soil
   type(var_dlength),  intent(in)  :: mpar_data                    ! model parameters
   type(var_d),        intent(in)  :: forc_data                    ! model forcing data
   type(var_dlength),  intent(in)  :: bvar_data                    ! model variables for the local basin
@@ -768,7 +767,7 @@ contains
   type(in_type_summaSolv4homegrown),intent(in) :: in_SS4HG     ! model control variables and previous function evaluation
   type(model_options),intent(in)  :: model_decisions(:)        ! model decisions
   type(zLookup),      intent(in)  :: lookup_data               ! lookup tables
-  type(var_i),        intent(in)  :: type_data                 ! type of vegetation and soil
+  type(hru_properties),        intent(in)  :: type_data                 ! type of vegetation and soil
   type(var_dlength),  intent(in)  :: mpar_data                 ! model parameters
   type(var_d),        intent(in)  :: forc_data                 ! model forcing data
   type(var_dlength),  intent(in)  :: bvar_data                 ! model variables for the local basin
@@ -929,7 +928,7 @@ contains
   type(in_type_summaSolv4homegrown),intent(in) :: in_SS4HG           ! model control variables and previous function evaluation
   type(model_options),intent(in)  :: model_decisions(:)              ! model decisions
   type(zLookup),      intent(in)  :: lookup_data                     ! lookup tables
-  type(var_i),        intent(in)  :: type_data                       ! type of vegetation and soil
+  type(hru_properties),        intent(in)  :: type_data                       ! type of vegetation and soil
   type(var_dlength),  intent(in)  :: mpar_data                       ! model parameters
   type(var_d),        intent(in)  :: forc_data                       ! model forcing data
   type(var_dlength),  intent(in)  :: bvar_data                       ! model variables for the local basin
@@ -1051,7 +1050,7 @@ contains
   type(in_type_summaSolv4homegrown),intent(in) :: in_SS4HG     ! model control variables and previous function evaluation
   type(model_options),intent(in)  :: model_decisions(:)        ! model decisions
   type(zLookup),      intent(in)  :: lookup_data               ! lookup tables
-  type(var_i),        intent(in)  :: type_data                 ! type of vegetation and soil
+  type(hru_properties),        intent(in)  :: type_data                 ! type of vegetation and soil
   type(var_dlength),  intent(in)  :: mpar_data                 ! model parameters
   type(var_d),        intent(in)  :: forc_data                 ! model forcing data
   type(var_dlength),  intent(in)  :: bvar_data                 ! model variables for the local basin

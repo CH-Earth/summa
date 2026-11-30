@@ -19,6 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module snowLakeSoilGlceNrgFlux_module
+USE data_types, only: model_options
 
 ! data types
 USE nr_type
@@ -53,7 +54,6 @@ USE var_lookup,only:iLookPARAM      ! named variables for structure elements
 USE var_lookup,only:iLookINDEX      ! named variables for structure elements
 
 ! model decisions
-USE globalData,only:model_decisions ! model decision structure
 USE var_lookup,only:iLookDECISIONS  ! named variables for elements of the decision structure
 
 ! provide access to look-up values for model decisions
@@ -75,7 +75,7 @@ contains
 ! **********************************************************************************************************
 ! public subroutine snowLakeSoilGlceNrgFlux: compute energy fluxes and derivatives at layer interfaces
 ! **********************************************************************************************************
-subroutine snowLakeSoilGlceNrgFlux(&
+subroutine snowLakeSoilGlceNrgFlux(model_decisions, &
                       ! input: model control, fluxes, trial variables, and  derivatives
                       in_snowLakeSoilGlceNrgFlux,                      & ! intent(in):     model control, fluxes, trial variables, and  derivatives
                       ! input-output: data structures and derivatives
@@ -90,6 +90,7 @@ subroutine snowLakeSoilGlceNrgFlux(&
   ! -------------------------------------------------------------------------------------------------------------------------------------------------
   implicit none
   ! input: model control, fluxes, trial variables, and  derivatives
+  type(model_options), intent(in) :: model_decisions(:)
   type(in_type_snowLakeSoilGlceNrgFlux),intent(in)     :: in_snowLakeSoilGlceNrgFlux          ! input snowLakeSoilGlceNrgFlux arguments
   ! input-output: data structures
   type(var_dlength),intent(in)            :: mpar_data              ! model parameters
