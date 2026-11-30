@@ -82,7 +82,9 @@ CHARACTER(LEN=summaPathLen)  :: OUTPUT_PREFIX    = default_output_prefix        
 
 contains
 
-! Each BMI file manager starts with the defaults for a fresh SUMMA run.
+! **************************************************************************************************
+! public subroutine resetFileManagerDefaults: restore file manager defaults for a fresh BMI run
+! **************************************************************************************************
 subroutine resetFileManagerDefaults()
   CONTROL_VRS = default_control_vrs
   SIM_START_TM = default_sim_start_tm

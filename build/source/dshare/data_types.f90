@@ -94,11 +94,14 @@ MODULE data_types
 
  ! Configuration shared by the HRUs of one model instance.
  type,public :: physics_settings
-  type(model_options) :: decisions(maxvarDecisions)
-  real(rkind) :: dJulianStart, refJulDay
-  integer(i4b) :: maxSnowLayers, maxLakeLayers, maxGlceLayers
-  real(rkind) :: tmZoneOffsetFracDay = 0._rkind
-  character(:), allocatable :: timeZone
+  type(model_options)       :: decisions(maxvarDecisions)      ! model decisions
+  real(rkind)               :: dJulianStart                    ! start time (Julian days)
+  real(rkind)               :: refJulDay                       ! time origin (Julian days)
+  integer(i4b)              :: maxSnowLayers                   ! maximum snow layer count
+  integer(i4b)              :: maxLakeLayers                   ! maximum lake layer count
+  integer(i4b)              :: maxGlceLayers                   ! maximum glacier ice layers
+  real(rkind)               :: tmZoneOffsetFracDay = 0._rkind  ! NetCDF time offset (days)
+  character(:), allocatable :: timeZone                        ! forcing time zone convention
  end type physics_settings
 
  ! ***********************************************************************************************************
@@ -364,17 +367,38 @@ MODULE data_types
     REAL(rkind)    :: CZIL         !Calculate roughness length of heat ( Assigned in REDPRM )
     REAL(rkind)    :: KDT          !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
     REAL(rkind)    :: FRZX         !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
-    INTEGER :: isWater, isBarren, isSnow, isUrban
-    REAL(rkind) :: TMIN, RC, XL, BP, FOLNMX, QE25, KC25, AKC, KO25, AKO
-    REAL(rkind) :: VCMX25, AVCMX, C3PSN, MP
-    REAL(rkind) :: RHOL(2), RHOS(2), TAUL(2), TAUS(2)
+    ! Land cover categories
+    INTEGER        :: isWater     ! water category index
+    INTEGER        :: isBarren    ! barren land category index
+    INTEGER        :: isSnow      ! permanent snow and ice category index
+    INTEGER        :: isUrban     ! urban category index
+    ! From MPTABLE.TBL, as functions of vegetation category
+    REAL(rkind)    :: TMIN        ! minimum temperature for photosynthesis (K)
+    REAL(rkind)    :: RC          ! tree crown radius (m)
+    REAL(rkind)    :: XL          ! leaf/stem orientation index (-)
+    REAL(rkind)    :: BP          ! minimum leaf conductance (umol m-2 s-1)
+    REAL(rkind)    :: FOLNMX      ! foliage nitrogen concentration when f(n) = 1 (%)
+    REAL(rkind)    :: QE25        ! quantum efficiency at 25 C (umol CO2 per umol photons)
+    REAL(rkind)    :: KC25        ! CO2 Michaelis-Menten constant at 25 C (Pa)
+    REAL(rkind)    :: AKC         ! Q10 for KC25 (-)
+    REAL(rkind)    :: KO25        ! O2 Michaelis-Menten constant at 25 C (Pa)
+    REAL(rkind)    :: AKO         ! Q10 for KO25 (-)
+    REAL(rkind)    :: VCMX25      ! maximum carboxylation rate at 25 C (umol CO2 m-2 s-1)
+    REAL(rkind)    :: AVCMX       ! Q10 for VCMX25 (-)
+    REAL(rkind)    :: C3PSN       ! photosynthetic pathway (0 = C4, 1 = C3)
+    REAL(rkind)    :: MP          ! slope of the conductance-to-photosynthesis relationship
+    ! Spectral bands are visible (1) and near infrared (2)
+    REAL(rkind)    :: RHOL(2)     ! leaf reflectance (-)
+    REAL(rkind)    :: RHOS(2)     ! stem reflectance (-)
+    REAL(rkind)    :: TAUL(2)     ! leaf transmittance (-)
+    REAL(rkind)    :: TAUS(2)     ! stem transmittance (-)
   end type noahmp_context
 
  ! Local classification and the parameters selected by its vegetation and soil indices.
  type, public, extends(var_i) :: hru_properties
-  type(noahmp_context) :: noahmp
-  real(rkind) :: data_step
-  logical(lgt) :: soilLateralFlow
+  type(noahmp_context) :: noahmp          ! Noah-MP parameters for the HRU
+  real(rkind)          :: data_step       ! forcing time step length (s)
+  logical(lgt)         :: soilLateralFlow ! flag for lateral soil drainage
  end type hru_properties
  ! ** integer type of fixed length (8 byte)
  type, public :: var_i8

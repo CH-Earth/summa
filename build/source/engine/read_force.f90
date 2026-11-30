@@ -318,15 +318,18 @@ contains
 
  end subroutine read_force
 
- ! Set the calendar and forcing timestamps for one model instance.
+ ! ************************************************************************************************
+ ! public subroutine setForcingCalendar: set the model calendar and forcing timestamps
+ ! ************************************************************************************************
  subroutine setForcingCalendar(time_data, forcStruct, refJulDay, fracJulDay, yearLength, err, message)
  use time_utils_module, only: compJulDay
- real(rkind), intent(in) :: refJulDay
- integer(i4b), intent(in) :: time_data(:)
- type(gru_hru_double), intent(inout) :: forcStruct
- real(rkind), intent(out) :: fracJulDay
- integer(i4b), intent(out) :: yearLength, err
- character(*), intent(out) :: message
+ real(rkind),intent(in)             :: refJulDay     ! reference time (Julian days)
+ integer(i4b),intent(in)            :: time_data(:)  ! calendar fields for the current time step
+ type(gru_hru_double),intent(inout) :: forcStruct    ! forcing data per GRU and HRU
+ real(rkind),intent(out)            :: fracJulDay    ! fractional days since the start of the year
+ integer(i4b),intent(out)           :: yearLength    ! number of days in the current year
+ integer(i4b),intent(out)           :: err           ! error code
+ character(*),intent(out)           :: message       ! error message
  real(rkind) :: startJulDay, currentJulDay
  integer(i4b) :: iGRU, iHRU
  character(len=512) :: cmessage

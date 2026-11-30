@@ -68,10 +68,11 @@ contains
  ! ---------------------------------------------------------------------------------------
  implicit none
  ! dummy variables
- type(gru2hru_map), intent(inout) :: gru_struc(:)
- real(rkind), intent(in) :: fracJulDay
- integer(i4b), intent(in) :: yearLength
- real(rkind), intent(inout) :: elapsedPhysics, elapsedUpdateArea
+ type(gru2hru_map),intent(inout)       :: gru_struc(:)          ! GRU-to-HRU mapping and layer counts
+ real(rkind),intent(in)                :: fracJulDay            ! fractional days since the start of the year
+ integer(i4b),intent(in)               :: yearLength            ! number of days in the current year
+ real(rkind),intent(inout)             :: elapsedPhysics        ! elapsed time for model physics (s)
+ real(rkind),intent(inout)             :: elapsedUpdateArea     ! time for glacier and wetland area updates (s)
  integer(i4b),intent(in)               :: modelTimeStep         ! time step index
  type(summa1_type_dec),intent(inout)   :: summa1_struc          ! master summa data structure
  integer(i4b),intent(out)              :: err                   ! error code
