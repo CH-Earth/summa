@@ -8,7 +8,7 @@ The SUMMA Python wrapper provides a **simple, lightweight interface** that conne
 
 **SUMMA** handles parameter definitions, transformations, physical constraints, simulations, and objective calculations, while **Python** generates candidate parameter sets and manages the optimization process. The wrapper avoids launching a new SUMMA executable for each trial, and each independent calibration runs in a separate process.
 
-## 2. Requirements
+## 2. Requirementsa
 
 - A compatible **SUMMA calibration source** containing the native modules called by `fortran_api/summa_python_api.f90` (the FIR implementation is associated with commit `98b8450423b6b4558c855363772f5b3c6b315cd7`). The wrapper does **not** supply or replace SUMMA itself.
 - CMake, C/Fortran compiler, MPI, NetCDF C/Fortran; SUNDIALS and mizuRoute for the tested coupled configuration.
@@ -179,6 +179,60 @@ Remove `--dry-run` **only after** the one-evaluation test and writable-path chec
 | SCE-UA (SPOTPY) | `algorithms/sceua.py` | `--ngs`, `--kstop`, `--peps`, `--pcento` |
 
 **Currently unavailable:** `algorithms/pymoo_nsga2.py` raises `NotImplementedError`; do not advertise NSGA-II as operational. GA and CMA-ES currently require the evaluation budget to be divisible by population size. For custom DDS, check seed conventions: its script currently adds `run_index - 1` to the given seed, while other inspected drivers use the supplied seed directly; this should be harmonized before final release.
+
+### Adaptive Differential Evolution: SHADE and L-SHADE
+
+The wrapper supports two adaptive Differential Evolution algorithms implemented directly in NumPy:
+
+- **SHADE:** Adapts mutation and crossover parameters based on successful candidate solutions.
+- **L-SHADE:** Extends SHADE by gradually reducing the population size during optimization.
+
+Both algorithms use SUMMA's existing parameter definitions, physical feasibility constraints, objective functions, and NetCDF output interface. They are independent of the SciPy Differential Evolution implementation.
+
+**Available settings:**
+
+| Option | Description |
+|---|---|
+| `--algorithm` | `shade` or `lshade` |
+| `--population-size` | Initial population size (minimum 4) |
+| `--memory-size` | Number of adaptation memory entries |
+| `--p-best-rate` | Fraction of the best-ranked population used for p-best selection |
+| `--n-evaluations` | Total evaluation budget, including failed trials |
+| `--seed` | Random seed |
+
+**Example: Running L-SHADE**
+
+```bash
+python "$PYWRAP/run_adaptive_de_calibration.py" \
+  --config "$CONFIG" \
+  --library "$LIB" \
+  --output-prefix /path/to/results/LSHADE_test \
+  --algorithm lshade \
+  --n-evaluations 5000 \
+  --population-size 50 \
+  --memory-size 5 \
+  --p-best-rate 0.11 \
+  --seed 42 \
+  --run-index 1 \
+  --dry-run
+```
+
+Remove `--dry-run` after validating the model configuration and writable output directories.
+
+**Tested FIR configurations:**
+
+| Scenario | Algorithm | Population | Memory | p-best rate |
+|---|---|---:|---:|---:|
+| ADE1 | SHADE | 50 | 5 | 0.11 |
+| ADE2 | L-SHADE | 50 | 5 | 0.11 |
+| ADE3 | L-SHADE | 30 | 5 | 0.11 |
+| ADE4 | L-SHADE | 100 | 5 | 0.20 |
+
+Both algorithms successfully completed initial 100-evaluation integration tests, including output verification. Full experiments involving 112 CENTURY basins, two runs per basin, and 5,000 evaluations per run were submitted on FIR in November 2026.
+
+The initial tests confirm that SHADE and L-SHADE work with the SUMMA Python interface. They do not demonstrate improved calibration performance compared with other algorithms.
+
+For FIR multi-basin experiments, SHADE and L-SHADE use the separate `run_production_array_ADE.sh` launcher and `verify_calibration_ADE.py` verifier.
 
 ## 10. Run multiple basins with Slurm
 

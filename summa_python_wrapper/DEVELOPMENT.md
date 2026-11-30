@@ -116,6 +116,33 @@ The production launcher (`experiments/century/MM/exp57/settings/run_production_a
 **Assessment:** The NetCDF files contain the information required for calibration performance analysis, including KGE, convergence, and failure rates. The JSON and TOML files are not required for these calculations but support reproducibility, auditing, and workflow management. In particular, `completion.json` is required by the current production launcher's completion and restart checks.
 
 The small metadata files introduce negligible overhead compared with model evaluations and should be retained. Slurm logs provide additional execution diagnostics. Older v4.5 JSON/CSV output descriptions do not represent the current production implementation.
+### Adaptive Differential Evolution: SHADE and L-SHADE
+
+The wrapper includes two custom adaptive Differential Evolution algorithms implemented in `python_wrapper/run_adaptive_de_calibration.py` using NumPy:
+
+- **SHADE (Success-History based Adaptive Differential Evolution):** Uses `current-to-pbest/1/bin` mutation, binomial crossover, an archive of replaced solutions, and success-history adaptation of mutation factor (F) and crossover rate (CR).
+- **L-SHADE (Linear Population Size Reduction SHADE):** Extends SHADE by progressively reducing the population size from its initial value towards four individuals.
+
+Both algorithms use the existing `ParameterSpace`, `SummaEvaluator`, and `SummaModel` interfaces. Candidate generation and adaptation occur in Python, while SUMMA handles parameter feasibility, coupled simulations, objective calculations, and native NetCDF output. Unlike the standard DE implementation (`run_de_calibration.py`), SHADE and L-SHADE do not use SciPy's Differential Evolution implementation.
+
+The native optimizer identifier is set to `differential_evolution` for compatibility with SUMMA. The specific SHADE or L-SHADE algorithm is identified in the Python configuration and experiment metadata.
+
+**FIR experimental configurations (exp57):**
+
+| Scenario | Algorithm | Initial population | Memory size | p-best rate |
+|---|---|---:|---:|---:|
+| ADE1 | SHADE | 50 | 5 | 0.11 |
+| ADE2 | L-SHADE | 50 | 5 | 0.11 |
+| ADE3 | L-SHADE | 30 | 5 | 0.11 |
+| ADE4 | L-SHADE | 100 | 5 | 0.20 |
+
+Each scenario uses 5,000 evaluations for two independent runs across 112 CENTURY basins (224 runs per scenario).
+
+Both algorithms passed initial 100-evaluation integration tests, including native NetCDF verification, best-parameter export, and completion tracking. The tests recorded 30 successful evaluations and 70 failed evaluations per algorithm. The full four-scenario experiment was submitted on FIR on November 30, 2026; its final results remain under evaluation.
+
+For production, adaptive DE uses separate `run_production_array_ADE.sh` and `verify_calibration_ADE.py` scripts to avoid modifying the shared Slurm launcher while other experiments are running.
+
+**Current limitations:** The implementation has been verified operationally but has not yet been established as equivalent to reference SHADE/L-SHADE implementations. Its convergence, handling of infeasible parameter combinations, and performance relative to DDS, SciPy DE, and other optimization methods require further evaluation.
 
 ## 8. Known constraints and release checks
 
