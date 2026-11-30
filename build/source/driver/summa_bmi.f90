@@ -91,7 +91,7 @@ module summabmi
 
   ! Define the attributes of the model.
   type :: summa_model
-     type(summa1_type_dec), allocatable :: summa1_struc
+     type(summa1_type_dec), allocatable :: summa1_struc(:)                   ! master summa data structure
      integer(i4b) :: timeStep = 0  ! first forcing interval is 1 after initialization
      integer(i4b) :: numtim
      real(rkind) :: elapsedPhysics = 0._rkind, elapsedUpdateArea = 0._rkind
@@ -205,6 +205,8 @@ module summabmi
   ! *****************************************************************************
   character (len=BMI_MAX_COMPONENT_NAME), target :: &
        component_name = "Structure for Unifying Multiple Modeling Alternatives: SUMMA"
+  ! define parameters for the model simulation
+  integer(i4b), parameter            :: n=1                        ! number of instantiations
   ! Exchange items
 #ifdef NGEN_ACTIVE
   integer, parameter :: input_item_count = 8
@@ -283,7 +285,7 @@ module summabmi
      finalizeStats = .false.
 
      ! allocate space for the master summa structure
-     allocate(this%model%summa1_struc, stat=err)
+     allocate(this%model%summa1_struc(n), stat=err)
      if(err/=0) return
 
      ! if using the BMI interface, there is an argument pointing to the file manager file
@@ -321,7 +323,7 @@ module summabmi
      !       from the host, set above. getCommandArguments still runs, but it skips parsing
      !       under NextGen and only applies the NextGen run settings.
      call resetFileManagerDefaults()
-     call summa_initialize(config, this%model%summa1_struc, err, message)
+     call summa_initialize(config, this%model%summa1_struc(n), err, message)
      if(err/=0)then
        write(*,'(a)') trim(message)
        return
@@ -332,7 +334,7 @@ module summabmi
      !       The arrays must still be allocated, as summa_paramSetup takes their size.
      allocate(param_name(0))
      allocate(param_value(0))
-     call summa_paramSetup(this%model%summa1_struc, param_name, param_value, err=err, message=message)
+     call summa_paramSetup(this%model%summa1_struc(n), param_name, param_value, err=err, message=message)
      if(err/=0)then
        write(*,'(a)') trim(message)
        return
@@ -341,17 +343,17 @@ module summabmi
      deallocate(param_value)
 
      ! read restart data and reset the model state
-     call summa_readRestart(this%model%summa1_struc, err, message)
+     call summa_readRestart(this%model%summa1_struc(n), err, message)
      if(err/=0)then
        write(*,'(a)') trim(message)
        return
      endif
 
-     allocate(this%model%ptr_buffer(this%model%summa1_struc%nHRU_local), this%model%iptr_buffer(1))
+     allocate(this%model%ptr_buffer(this%model%summa1_struc(n)%nHRU_local), this%model%iptr_buffer(1))
      live_models = live_models + 1
      this%model%numtim = numtim
      ! Capture the completed GRU mapping, including the restart layer counts.
-     this%model%summa1_struc%gru_struc = gru_struc
+     this%model%summa1_struc(n)%gru_struc = gru_struc
      this%model%timeStep = 1
 #if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
      this%model%output_fileSuffix = output_fileSuffix
@@ -386,7 +388,7 @@ module summabmi
      real(rkind) :: currentJulDay, fracJulDay
 
      bmi_status = BMI_FAILURE
-     associate(model => this%model%summa1_struc)
+     associate(model => this%model%summa1_struc(n))
 #if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
      call restore_native_io(this%model)
 #endif
@@ -434,15 +436,15 @@ module summabmi
    subroutine restore_native_io(handle)
      type(summa_model), intent(in) :: handle
 
-     gru_struc = handle%summa1_struc%gru_struc
-     model_decisions = handle%summa1_struc%physics%decisions
+     gru_struc = handle%summa1_struc(n)%gru_struc
+     model_decisions = handle%summa1_struc(n)%physics%decisions
      output_fileSuffix = handle%output_fileSuffix
      newOutputFile = handle%newOutputFile
      outFreq = handle%outFreq
      maxLayers = handle%maxLayers
-     maxSnowLayers = handle%summa1_struc%physics%maxSnowLayers
-     maxLakeLayers = handle%summa1_struc%physics%maxLakeLayers
-     maxGlceLayers = handle%summa1_struc%physics%maxGlceLayers
+     maxSnowLayers = handle%summa1_struc(n)%physics%maxSnowLayers
+     maxLakeLayers = handle%summa1_struc(n)%physics%maxLakeLayers
+     maxGlceLayers = handle%summa1_struc(n)%physics%maxGlceLayers
      maxSoilLayers = handle%maxSoilLayers
      maxGlaciers = handle%maxGlaciers
      maxWetlands = handle%maxWetlands
@@ -470,9 +472,9 @@ module summabmi
      oldTime = handle%oldTime
      elapsedRead = handle%elapsedRead
      elapsedWrite = handle%elapsedWrite
-     dJulianStart = handle%summa1_struc%physics%dJulianStart
-     refJulDay = handle%summa1_struc%physics%refJulDay
-     data_step = handle%summa1_struc%data_step
+     dJulianStart = handle%summa1_struc(n)%physics%dJulianStart
+     refJulDay = handle%summa1_struc(n)%physics%refJulDay
+     data_step = handle%summa1_struc(n)%data_step
      numtim = handle%numtim
    end subroutine restore_native_io
 
@@ -515,7 +517,7 @@ module summabmi
        bmi_status = BMI_FAILURE
        return
      end if
-     n_steps = nint( (time - current)/this%model%summa1_struc%data_step ) ! model can only do a full data_step
+     n_steps = nint( (time - current)/this%model%summa1_struc(n)%data_step ) ! model can only do a full data_step
      do i = 1, n_steps
        bmi_status = this%update()
        if(bmi_status /= BMI_SUCCESS) return
@@ -626,7 +628,7 @@ module summabmi
      double precision, intent(out) :: time
      integer :: bmi_status
 
-     time = real(this%model%numtim,dp)*this%model%summa1_struc%data_step ! unit seconds
+     time = real(this%model%numtim,dp)*this%model%summa1_struc(n)%data_step ! unit seconds
      bmi_status = BMI_SUCCESS
    end function summa_end_time
 
@@ -639,7 +641,7 @@ module summabmi
      if(this%model%timeStep==0)then
        time = 0.0 ! unit seconds
      else
-       time = this%model%summa1_struc%data_step*real(this%model%timeStep-1,dp) ! unit seconds
+       time = this%model%summa1_struc(n)%data_step*real(this%model%timeStep-1,dp) ! unit seconds
      end if
      bmi_status = BMI_SUCCESS
    end function summa_current_time
@@ -650,7 +652,7 @@ module summabmi
      double precision, intent(out) :: time_step
      integer :: bmi_status
 
-     time_step = this%model%summa1_struc%data_step  ! unit seconds
+     time_step = this%model%summa1_struc(n)%data_step  ! unit seconds
      bmi_status = BMI_SUCCESS
    end function summa_time_step
 
@@ -735,7 +737,7 @@ module summabmi
 
      select case(grid)
      case(0)
-       size = this%model%summa1_struc%nHRU_local
+       size = this%model%summa1_struc(n)%nHRU_local
        bmi_status = BMI_SUCCESS
      case default
        size = -1
@@ -778,13 +780,13 @@ module summabmi
      double precision, dimension(:), intent(out) :: x
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate(attrStruct => this%model%summa1_struc%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
-        do iGRU = 1, this%model%summa1_struc%nGRU_local
-          do jHRU = 1, this%model%summa1_struc%gru_struc(iGRU)%hruCount
-            x((iGRU-1) * this%model%summa1_struc%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%longitude)
+        do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            x((iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%longitude)
           end do
         end do
         bmi_status = BMI_SUCCESS
@@ -799,13 +801,13 @@ module summabmi
      double precision, dimension(:), intent(out) :: y
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate(attrStruct => this%model%summa1_struc%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
-        do iGRU = 1, this%model%summa1_struc%nGRU_local
-          do jHRU = 1, this%model%summa1_struc%gru_struc(iGRU)%hruCount
-            y((iGRU-1) * this%model%summa1_struc%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%latitude)
+        do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            y((iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%latitude)
           end do
         end do
         bmi_status = BMI_SUCCESS
@@ -820,13 +822,13 @@ module summabmi
      double precision, dimension(:), intent(out) :: z
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate(attrStruct => this%model%summa1_struc%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
-        do iGRU = 1, this%model%summa1_struc%nGRU_local
-          do jHRU = 1, this%model%summa1_struc%gru_struc(iGRU)%hruCount
-            z((iGRU-1) * this%model%summa1_struc%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%elevation)
+        do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            z((iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%elevation)
           end do
         end do
         bmi_status = BMI_SUCCESS
@@ -843,7 +845,7 @@ module summabmi
 
      select case(grid)
      case default
-       count = this%model%summa1_struc%nHRU_local
+       count = this%model%summa1_struc(n)%nHRU_local
        bmi_status = BMI_SUCCESS
      end select
    end function summa_grid_node_count
@@ -871,7 +873,7 @@ module summabmi
 
      select case(grid)
      case default
-       count = 0 ! could be this%model%summa1_struc%nGRU_local
+       count = 0 ! could be this%model%summa1_struc(n)%nGRU_local
        bmi_status = BMI_SUCCESS
      end select
    end function summa_grid_face_count
@@ -1045,7 +1047,7 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      integer, intent(inout) :: dest(:)
-     real, target    :: target_arr(this%model%summa1_struc%nHRU_local)
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer ,target :: itarget_arr
      integer :: bmi_status
 
@@ -1063,7 +1065,7 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      real, intent(inout) :: dest(:)
-     real, target    :: target_arr(this%model%summa1_struc%nHRU_local)
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer ,target :: itarget_arr
      integer :: bmi_status
 
@@ -1096,7 +1098,7 @@ module summabmi
      character (len=*), intent(in) :: name
      integer, pointer, intent(inout) :: dest_ptr(:)
      integer :: bmi_status
-     real    :: target_arr(this%model%summa1_struc%nHRU_local)
+     real    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
 
      call get_basin_field(this, name, target_arr, this%model%iptr_buffer(1))
      dest_ptr => this%model%iptr_buffer
@@ -1136,7 +1138,7 @@ module summabmi
      integer, intent(inout) :: dest(:)
      integer, intent(in) :: inds(:)
      integer :: bmi_status, i, n_elements
-     real, target    :: target_arr(this%model%summa1_struc%nHRU_local)
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer ,target :: itarget_arr
      type (c_ptr) src
      integer, pointer :: src_flattened(:)
@@ -1162,7 +1164,7 @@ module summabmi
      real, intent(inout) :: dest(:)
      integer, intent(in) :: inds(:)
      integer :: bmi_status, i, n_elements
-     real, target    :: target_arr(this%model%summa1_struc%nHRU_local)
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer ,target :: itarget_arr
      type (c_ptr) src
      real, pointer :: src_flattened(:)
@@ -1202,7 +1204,7 @@ module summabmi
      class (summa_bmi), intent(inout) :: this
      character (len=*), intent(in) :: name
      integer, intent(in) :: src(:)
-     real :: rsrc(this%model%summa1_struc%nHRU_local)
+     real :: rsrc(this%model%summa1_struc(n)%nHRU_local)
      integer :: bmi_status
 
      select case(name)
@@ -1337,14 +1339,14 @@ module summabmi
      implicit none
      class (summa_bmi), intent(inout) :: this
      character (len=*), intent(in) :: name
-     real, intent(in)    :: src_arr(this%model%summa1_struc%nHRU_local)
+     real, intent(in)    :: src_arr(this%model%summa1_struc(n)%nHRU_local)
      integer, intent(in) :: isrc_arr
      integer ::  iGRU, jHRU, i, iDOM
 
      summaVars: associate(&
-      timeStruct           => this%model%summa1_struc%timeStruct  , & ! x%var(:)                          -- model time data
-      forcStruct           => this%model%summa1_struc%forcStruct  , & ! x%gru(:)%hru(:)%var(:)            -- model forcing data
-      diagStruct           => this%model%summa1_struc%diagStruct    & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model diagnostic variables
+      timeStruct           => this%model%summa1_struc(n)%timeStruct  , & ! x%var(:)                          -- model time data
+      forcStruct           => this%model%summa1_struc(n)%forcStruct  , & ! x%gru(:)%hru(:)%var(:)            -- model forcing data
+      diagStruct           => this%model%summa1_struc(n)%diagStruct    & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model diagnostic variables
       )
       if(name(1:5)=='model')then ! not currently used, left in for future integer type needs
         select case (name)
@@ -1353,9 +1355,9 @@ module summabmi
           timeStruct%var(iLookTIME%iyyy) = isrc_arr
         end select
       else
-        do iGRU = 1, this%model%summa1_struc%nGRU_local
-          do jHRU = 1, this%model%summa1_struc%gru_struc(iGRU)%hruCount
-            i = (iGRU-1) * this%model%summa1_struc%gru_struc(iGRU)%hruCount + jHRU
+        do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            i = (iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU
             select case (name)
             ! input is same for all domains (for now)
             case('atmosphere_water__precipitation_mass_flux')
@@ -1365,11 +1367,11 @@ module summabmi
             case('atmosphere_air_water~vapor__relative_saturation')
               forcStruct%gru(iGRU)%hru(jHRU)%var(iLookFORCE%spechum) = src_arr(i)
             case('land_surface_wind__x_component_of_velocity')
-              do iDOM = 1, this%model%summa1_struc%gru_struc(iGRU)%hruInfo(jHRU)%domCount ! same for all domains for now
+              do iDOM = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruInfo(jHRU)%domCount ! same for all domains for now
                 diagStruct%gru(iGRU)%hru(jHRU)%dom(iDOM)%var(iLookDIAG%windspd_x)%dat(1) = src_arr(i)
               end do
             case('land_surface_wind__y_component_of_velocity')
-              do iDOM = 1, this%model%summa1_struc%gru_struc(iGRU)%hruInfo(jHRU)%domCount ! same for all domains for now
+              do iDOM = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruInfo(jHRU)%domCount ! same for all domains for now
                 diagStruct%gru(iGRU)%hru(jHRU)%dom(iDOM)%var(iLookDIAG%windspd_y)%dat(1) = src_arr(i)
               end do
             case('land_surface_wind__speed')
@@ -1392,18 +1394,18 @@ module summabmi
      implicit none
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
-     real, target, intent(out)    :: target_arr(this%model%summa1_struc%nHRU_local)
+     real, target, intent(out)    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer, target, intent(out) :: itarget_arr
      integer ::  iGRU, jHRU, i, iDOM
      real :: fracDOM
 
      summaVars: associate(&
-      timeStruct           => this%model%summa1_struc%timeStruct  , & ! x%var(:)                          -- model time data
-      forcStruct           => this%model%summa1_struc%forcStruct  , & ! x%gru(:)%hru(:)%var(:)            -- model forcing data
-      progStruct           => this%model%summa1_struc%progStruct  , & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model prognostic (state) variables
-      diagStruct           => this%model%summa1_struc%diagStruct  , & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model diagnostic variables
-      fluxStruct           => this%model%summa1_struc%fluxStruct  , & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model fluxes
-      bvarStruct           => this%model%summa1_struc%bvarStruct    & ! x%gru(:)%var(:)%dat               -- model basin (GRU) variables
+      timeStruct           => this%model%summa1_struc(n)%timeStruct  , & ! x%var(:)                          -- model time data
+      forcStruct           => this%model%summa1_struc(n)%forcStruct  , & ! x%gru(:)%hru(:)%var(:)            -- model forcing data
+      progStruct           => this%model%summa1_struc(n)%progStruct  , & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model prognostic (state) variables
+      diagStruct           => this%model%summa1_struc(n)%diagStruct  , & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model diagnostic variables
+      fluxStruct           => this%model%summa1_struc(n)%fluxStruct  , & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model fluxes
+      bvarStruct           => this%model%summa1_struc(n)%bvarStruct    & ! x%gru(:)%var(:)%dat               -- model basin (GRU) variables
       )
       target_arr = -999.0
       itarget_arr = -999
@@ -1414,11 +1416,11 @@ module summabmi
           itarget_arr = timeStruct%var(iLookTIME%iyyy)
         end select
       else
-        do iGRU = 1, this%model%summa1_struc%nGRU_local
-          do jHRU = 1, this%model%summa1_struc%gru_struc(iGRU)%hruCount
-            i = (iGRU-1) * this%model%summa1_struc%gru_struc(iGRU)%hruCount + jHRU
+        do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            i = (iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU
             target_arr(i) = 0._rkind
-            do iDOM = 1, this%model%summa1_struc%gru_struc(iGRU)%hruInfo(jHRU)%domCount
+            do iDOM = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruInfo(jHRU)%domCount
               fracDOM = progStruct%gru(iGRU)%hru(jHRU)%dom(iDOM)%var(iLookPROG%DOMarea)%dat(1)/ bvarStruct%gru(iGRU)%var(iLookBVAR%basin__totalArea)%dat(1)
               select case (name)
               ! input is same for all domains (for now)
