@@ -236,17 +236,101 @@ For FIR multi-basin experiments, SHADE and L-SHADE use the separate `run_product
 
 ## 10. Run multiple basins with Slurm
 
-The tested `exp57/settings/` experiment keeps **scientific TOML**, **optimizer scenario TOML**, **basin manifest**, **Slurm launcher** and **verifier** separate. The current `run_production_array.sh` is FIR- and CENTURY-specific: it expects `SLURM_TMPDIR`, uses one `mpirun -np 1` process per task, creates private state/output directories, records resolved config/metadata, and verifies outputs before writing `completion.json`.
+The FIR-tested `exp57/settings/` workflow separates the scientific SUMMA TOML, optimizer scenario TOML, basin manifest, Slurm launcher, and NetCDF verifier. Two execution strategies are available.
 
-A production invocation has this pattern **after copying/adapting the experiment files and paths**:
+### Option A — Pooled Slurm execution with node-local staging (recommended)
+
+The pooled workflow uses `run_production_pool.sh` and `run_production_pool_worker.sh`. It allocates multiple CPUs within one Slurm job and distributes independent basin/run calibrations using the existing `manifest.toml`.
+
+**Key features:**
+
+- Stages CENTURY forcing, model inputs, routing files, cold states, common inputs, and observations into `SLURM_TMPDIR` **once per compute node**.
+- Workers read shared input files from node-local storage, reducing repeated access to the shared filesystem.
+- Each worker uses a private writable restart and temporary directory.
+- Uses the existing Python optimizers, SUMMA `libsumma.so`, and NetCDF verifier.
+- Writes verified calibration results and `completion.json` to persistent shared storage.
+
+The current exp57 configuration requests **2 nodes, 224 CPU workers (112 per node), and 4 GB per CPU**. Two-worker GA and SCE-UA tests passed successfully; full-scale performance and resource usage require further evaluation.
+
+**Example: Create and run a new GA7 scenario**
+
+First, copy an existing configuration and assign a unique scenario ID:
 
 ```bash
-sbatch --array=0-0 \
-  --export=ALL,SCENARIO_CONFIG=/path/to/scenario_GA.toml,ALGORITHM=ga \
-  /path/to/run_production_array.sh --run
+EXP="/home/armanhad/projects/rrg-mclark/armanhad/hydro_models/experiments/century/MM/exp57"
+
+cd "$EXP/settings"
+cp scenario_GA1.toml scenario_GA7.toml
+sed -i 's/scenario_id = "GA1"/scenario_id = "GA7"/' scenario_GA7.toml
+nano scenario_GA7.toml
 ```
 
-Verify the test task before launching an array of remaining case/run indices. Use one independent task per basin/seed; Slurm distributes tasks across available nodes. Do **not** launch a large array directly from a generic example with the existing FIR-specific paths.
+Keep the same manifest, evaluation budget, and seeds for directly comparable experiments.
+
+Preview the first and last manifest tasks without executing SUMMA:
+
+```bash
+ALGORITHM=ga \
+SCENARIO_CONFIG="$EXP/settings/scenario_GA7.toml" \
+bash "$EXP/settings/run_production_pool.sh" --preview
+```
+
+After verifying the configuration and checking that the output directory is unused, submit the calibration:
+
+```bash
+sbatch \
+  --job-name=exp57_GA7_pool \
+  --export="ALL,ALGORITHM=ga,SCENARIO_CONFIG=$EXP/settings/scenario_GA7.toml" \
+  "$EXP/settings/run_production_pool.sh" --run
+```
+
+Monitor execution:
+
+```bash
+squeue -u "$USER" -n exp57_GA7_pool
+```
+
+After completion, count verified runs:
+
+```bash
+find "$EXP/results/production/GA7/ga" \
+  -name completion.json | wc -l
+```
+
+For 112 basins and two independent runs, the expected result is **224 verified calibrations**.
+
+The same pooled launcher can be reused for GA, SciPy DE, CMA-ES, and SCE-UA by changing the scenario TOML and `ALGORITHM`. The current SHADE/L-SHADE experiments use their separate ADE launcher and verifier; pooled execution for those algorithms has not yet been integrated or validated.
+
+### Option B — Slurm array execution (previous method)
+
+The original `run_production_array.sh` launches one independent calibration per Slurm array task. Each task receives one CPU, creates private node-local scratch, and reads CENTURY model inputs from the shared filesystem.
+
+Example:
+
+```bash
+sbatch --array=0-223%64 \
+  --export="ALL,SCENARIO_CONFIG=$EXP/settings/scenario_GA7.toml,ALGORITHM=ga" \
+  "$EXP/settings/run_production_array.sh" --run
+```
+
+Here, `%64` limits execution to 64 concurrent array tasks.
+
+**Comparison of execution strategies:**
+
+| Feature | Option A: Pooled | Option B: Array |
+|---|---|---|
+| Slurm allocation | One multi-node job | Multiple array tasks |
+| Concurrent workers | 224 requested | Configurable array limit |
+| CENTURY inputs | Staged once per node | Read from shared filesystem |
+| Writable model state | Private per worker | Private per task |
+| Manifest | Existing `manifest.toml` | Same |
+| Optimizer and SUMMA code | Existing | Same |
+| Results | NetCDF + `completion.json` | Same |
+
+**Recommendation:** Use pooled execution for new FIR multi-basin experiments after validating available resources and algorithm compatibility. Retain Slurm arrays as an alternative for smaller runs, incremental execution, or when a multi-node allocation is unavailable.
+
+Both launchers are currently FIR- and CENTURY-specific research workflows, not portable general-purpose utilities. Adapt paths, resources, and environment settings before using them on another HPC system.
+
 
 ## 11. Results and verification
 

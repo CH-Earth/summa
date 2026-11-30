@@ -5,7 +5,7 @@
 ## 1. Architecture and responsibility
 
 ```text
-Python optimizer (DDS / GA / DE / CMA-ES / SCE-UA)
+Python optimizer (DDS / GA / DE / SHADE / L-SHADE / CMA-ES / SCE-UA)
   -> common ParameterSpace and SummaEvaluator (GA currently uses its own evaluator)
   -> python_wrapper/summa_ctypes.py
   -> libsumma.so : C ABI defined by fortran_api/summa_python_api.f90
@@ -14,7 +14,7 @@ Python optimizer (DDS / GA / DE / CMA-ES / SCE-UA)
 
 **SUMMA owns** configuration, parameter names/bounds and log transformations, parameter dependencies/ratios/spatial multipliers, physical feasibility, spin-up, model evaluation, objective calculations, NetCDF calibration output and export of best physical parameter fields. **Python owns** candidate generation, algorithms, run seeds, scores for algorithm consumption, trial bookkeeping and scheduling. Each Python process owns one initialized SUMMA worker; SUMMA global state is not assumed thread-safe.
 
-The Fortran API calls MPI with `MPI_COMM_SELF` for an independent model worker. This **does not** mean that the coupled wrapper currently decomposes one model simulation across multiple MPI ranks. The validated exp57 launcher uses `mpirun -np 1` per Slurm task.
+The Fortran API calls MPI with `MPI_COMM_SELF` for an independent model worker. This **does not** mean that the coupled wrapper currently decomposes one model simulation across multiple MPI ranks. The exp57 workflow supports two execution strategies: pooled Slurm execution using independent Python workers distributed across compute nodes, and the original Slurm array approach using `mpirun -np 1` per task. Neither strategy distributes an individual SUMMA simulation across multiple MPI ranks.
 
 ## 2. Current source files and roles
 
@@ -24,7 +24,7 @@ The Fortran API calls MPI with `MPI_COMM_SELF` for an independent model worker. 
 | `install_wrapper.py` | **Required.** Install that API into compatible SUMMA tree and modify two CMake files; default dry-run |
 | `python_wrapper/summa_ctypes.py` | **Required.** Python ctypes signatures and `SummaModel` lifecycle/output operations |
 | `python_wrapper/parameter_space.py` | **Required.** Convert search, physical, and normalized parameter coordinates; bounds from SUMMA |
-| `python_wrapper/optimization_core.py` | **Required for current DDS/DE/CMA-ES/SCE-UA.** Shared `SummaEvaluator`, weighting, failed-trial handling and NetCDF recording |
+| `python_wrapper/optimization_core.py` | **Required for DDS/DE/SHADE/L-SHADE/CMA-ES/SCE-UA.** Shared evaluator, weighting, failed-trial handling and native NetCDF recording |
 | `python_wrapper/pymoo_calibration/calibration_config.py` | **Required.** Parse scientific calibration TOML and multibasin manifest |
 | `python_wrapper/pymoo_calibration/run_calibration.py` | **Required for GA.** Current pymoo GA runner; still has local objective/evaluator logic |
 | `python_wrapper/algorithms/custom_dds.py` | **Required for custom DDS.** Uses `dds_optimiser.py` candidate generator |
@@ -32,6 +32,7 @@ The Fortran API calls MPI with `MPI_COMM_SELF` for an independent model worker. 
 | `python_wrapper/algorithms/spotpy_dds.py` | **Required for SPOTPY DDS and SCE-UA.** Shared adapter, selection via `run()` |
 | `python_wrapper/algorithms/sceua.py` | **Required for SCE-UA.** Small forwarding entry point into `spotpy_dds.run("sceua")` |
 | `python_wrapper/run_de_calibration.py` | **Required for DE.** SciPy differential evolution runner |
+| `python_wrapper/run_adaptive_de_calibration.py` | **Required for SHADE/L-SHADE.** NumPy-based adaptive DE implementation with success-history adaptation and optional linear population reduction |
 | `python_wrapper/run_cmaes_calibration.py` | **Required for CMA-ES.** CMA package runner |
 | `python_wrapper/algorithms/pymoo_nsga2.py` | **Placeholder.** Raises `NotImplementedError`; not a tested optimizer |
 | `python_wrapper/test_single_evaluation.py`, `test_pr675_*.py` | Validation/diagnostic scripts; select reproducible ones for `tests/` |
@@ -87,13 +88,34 @@ The verified `builds/summa_vpr675_python/build_summa.sh` compiles with `-DUSE_MP
 
 ## 6. Calibration configuration and execution
 
-- **SUMMA scientific TOML** controls inputs, periods, targets/weights, parameter metadata and objective calculation. `calibration_config.py` only parses metadata; it does not replace native parameter definitions.
-- **Optimizer scenario TOML** supplies algorithm settings, evaluation budget and independent seed base.
-- **Manifest TOML** maps cases × independent runs to array indices.
-- **Slurm launcher** stages private node-local scratch, points `state_path` at a writable directory containing a symlink to `coldState.nc`, redirects model `output_path`, passes a concrete SUMMA TOML and executes one Python optimization via `mpirun -np 1`.
-- **Verifier** checks calibration/best-parameter NetCDF files before the launcher writes `completion.json`.
+The exp57 workflow separates scientific configuration, optimizer settings, execution, and output verification:
 
-The current `experiments/century/MM/exp57/settings/run_production_array.sh` is a validated **research-specific launcher**, not yet portable. Publish a sanitized, independently tested example instead of copying its FIR paths, CENTURY case assumptions and Slurm account/partition values directly.
+- **SUMMA scientific TOML:** Defines model inputs, simulation periods, calibration targets, parameter metadata and objectives. `calibration_config.py` only parses metadata; it does not replace native parameter definitions.
+- **Optimizer scenario TOML:** Defines algorithm settings, evaluation budget, independent runs and seeds.
+- **Manifest TOML:** Maps basin/run combinations to 224 independent calibration tasks in the current CENTURY experiment.
+- **Verifier:** Checks native calibration and best-parameter NetCDF files before writing `completion.json`.
+
+### Option A — Pooled Slurm execution (preferred)
+
+The new pooled workflow uses `run_production_pool.sh` and `run_production_pool_worker.sh` to execute independent Python/SUMMA calibrations within one multi-node Slurm allocation.
+
+The current configuration requests two nodes, 224 CPU workers (112 per node), and 4 GB per CPU.
+
+**Node-local staging:** Before calibration begins, the launcher copies CENTURY forcing, model inputs, routing files, cold states, observations and common configuration files into `SLURM_TMPDIR` once per node. Workers read these locally staged inputs rather than repeatedly accessing the shared filesystem. Each worker retains private writable state and temporary directories.
+
+The existing manifest determines basin/run assignments. Workers use the same Python optimization algorithms, SUMMA `libsumma.so`, native NetCDF output, verification and completion tracking.
+
+Two-worker GA and SCE-UA pilot tests passed, including node-local staging, coupled simulations, NetCDF verification and best-parameter export. Full-scale performance and resource efficiency remain to be evaluated.
+
+### Option B — Slurm array execution (previous method)
+
+The original `run_production_array.sh` launches one independent calibration per Slurm array task using `mpirun -np 1`. Each task creates private node-local scratch but reads the CENTURY model inputs from the shared filesystem.
+
+Adaptive DE currently uses the separate `run_production_array_ADE.sh` and `verify_calibration_ADE.py` scripts. SHADE/L-SHADE have not yet been integrated into the pooled launcher.
+
+Both execution strategies preserve the same scientific model configuration and native calibration interface.
+
+**Portability:** These launchers are FIR- and CENTURY-specific research implementations. Before upstream release, provide sanitized examples without hardcoded HPC paths or resource assumptions and validate them on an independent system.
 
 ## 7. Objective values and output
 
@@ -103,7 +125,7 @@ Current primary outputs: `<prefix>_calibration.nc` (native calibration history) 
 
 ### Calibration output files and completion tracking
 
-The production launcher (`experiments/century/MM/exp57/settings/run_production_array.sh`) generates additional files alongside the native SUMMA NetCDF outputs:
+Both the pooled and array production launchers generate additional metadata files alongside the native SUMMA NetCDF outputs. The pooled workflow uses `run_production_pool_worker.sh`, while the previous array workflow uses `run_production_array.sh`.
 
 | Output file | Generated by | Purpose |
 |---|---|---|
@@ -116,6 +138,7 @@ The production launcher (`experiments/century/MM/exp57/settings/run_production_a
 **Assessment:** The NetCDF files contain the information required for calibration performance analysis, including KGE, convergence, and failure rates. The JSON and TOML files are not required for these calculations but support reproducibility, auditing, and workflow management. In particular, `completion.json` is required by the current production launcher's completion and restart checks.
 
 The small metadata files introduce negligible overhead compared with model evaluations and should be retained. Slurm logs provide additional execution diagnostics. Older v4.5 JSON/CSV output descriptions do not represent the current production implementation.
+
 ### Adaptive Differential Evolution: SHADE and L-SHADE
 
 The wrapper includes two custom adaptive Differential Evolution algorithms implemented in `python_wrapper/run_adaptive_de_calibration.py` using NumPy:
@@ -146,13 +169,13 @@ For production, adaptive DE uses separate `run_production_array_ADE.sh` and `ver
 
 ## 8. Known constraints and release checks
 
-- **Algorithm readiness:** GA, custom DDS, SPOTPY DDS, SciPy DE, CMA-ES and SPOTPY SCE-UA have implemented drivers; NSGA-II remains a placeholder.
+- **Algorithm readiness:** GA, custom DDS, SPOTPY DDS, SciPy DE, SHADE/L-SHADE, CMA-ES and SPOTPY SCE-UA have implemented drivers; NSGA-II remains a placeholder.
 - **Budget handling:** GA/CMA-ES require `budget % population_size == 0`. SCE-UA requires a sufficiently large initial complex. Verify completed counts and native output for every algorithm.
 - **Seed consistency:** Custom DDS currently calculates `seed = args.seed + args.run_index - 1`; GA/DE/CMA-ES/SPOTPY use `args.seed`. The production launcher already assigns a run-specific seed. Harmonize and regression-test this before publishing reproducibility claims across algorithms.
-- **I/O:** Native spin-up and trial simulation can still perform substantial repeated initialization/I/O. Do not claim all static model inputs remain resident between trials.
-- **MPI/parallelism:** `MPI_COMM_SELF` isolates independent processes; Ray/hybrid outer/inner MPI is optional and needs separate benchmarks/validation. Never assume thread safety.
+- **I/O and staging:** The pooled launcher stages shared CENTURY inputs once per node, reducing repeated shared-filesystem reads. Each worker uses private writable model state and temporary directories. Calibration NetCDF outputs remain on persistent shared storage. Actual performance improvements relative to Slurm arrays have not yet been quantified. Native spin-up and trial simulation can still perform substantial repeated initialization/I/O; do not claim all static model inputs remain resident between trials.
+- **MPI/parallelism:** Each Python worker initializes an independent SUMMA instance using `MPI_COMM_SELF`. Pooled Slurm execution distributes independent calibrations across nodes; it does not parallelize individual simulations. Ray/hybrid MPI remains experimental and requires separate benchmarking and validation. Never assume thread safety.
 - **State:** Every task needs a private writable restart and working directory. The working exp57 launcher addresses the previously observed `Permission denied` restart issue.
-- **Testing:** On a clean environment, verify installer dry run/application, compilation and exported symbols, a single evaluation, each optimizer's small budget, NetCDF schema/best field export, two seeds, and a Slurm two-task pilot.
+- **Testing:** On a clean environment, verify installer dry run/application, compilation and exported symbols, individual evaluations, algorithm-specific budgets, NetCDF schema/best field export, two independent seeds, node-local staging and pooled multi-worker execution. Two-worker GA and SCE-UA tests passed; full 224-worker execution still requires evaluation.
 - **Repository hygiene:** Exclude `vendor/` copies (subject to license review), `*.before_*`, logs, result NetCDF, task-specific TOML, caches, `.so`, virtual environments, scratch and HPC paths. Preserve original FIR experiments separately.
 
 ## 9. Git integration plan
