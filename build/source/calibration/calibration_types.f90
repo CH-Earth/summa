@@ -119,6 +119,7 @@ module calibration_types
   type(remainder_dependency),  allocatable :: remainder(:)    ! parameters set to the remainder of a total
   type(target_info),           allocatable :: targets(:)      ! calibration targets, one per objective
   integer(i4b)                   :: n_samples      = 1000        ! number of parameter samples to evaluate
+  character(len=1024)            :: resume         = ''          ! calibration file of an earlier search to continue
   real(rkind)                    :: default_metric = 9999._rkind ! default objective function
   character(len=16)              :: algorithm      = 'dds'       ! dds (on the scalarized targets) or nsga2 (on each)
   type(nsga2_info)               :: nsga2                        ! NSGA-II settings

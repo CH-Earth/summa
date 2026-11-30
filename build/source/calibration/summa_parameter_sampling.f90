@@ -203,6 +203,7 @@ contains
     ! local
     type(trial_ledger)  :: ledger         ! every trial, kept by rank 0
     integer(i4b)        :: nTarget        ! objectives per trial
+    integer(i4b)        :: nDone          ! trials read from an earlier search
     character(len=1024) :: cmessage
 
     err=0
@@ -235,8 +236,13 @@ contains
 
     select case(trim(config%calib%algorithm))
       case('dds')
+        nDone=0
+        if(len_trim(config%calib%resume)>0)then
+          call resume_dds(config,search,ncid_calib,nSamples,ledger,search_state,sample_best,nDone,err,cmessage)
+          if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+        endif
         call dispatch_trials(config,instance_parallel,param_spec,search,param_name,ncid_calib, &
-                             1,nSamples,nSamples,ledger,search_state,sample_best,context_is_feasible,adapter%calibration,err,cmessage)
+                             nDone+1,nSamples,nSamples,ledger,search_state,sample_best,context_is_feasible,adapter%calibration,err,cmessage)
         if(err==0) selected_ids=pack([sample_best],[sample_best>0])
       case('nsga2')
         call run_nsga2(config,instance_parallel,param_spec,search,param_name,ncid_calib, &
@@ -420,6 +426,57 @@ contains
   end subroutine record_trial
 
   ! **************************************************************************************************
+  ! Continue an earlier DDS search: its finished trials become trials 1..nDone of this run, the best
+  ! of them the elite, and the perturbation schedule carries on from nDone trials returned.
+  ! **************************************************************************************************
+  subroutine resume_dds(config,search,ncid_calib,nSamples,ledger,search_state,sample_best,nDone,err,message)
+    USE calibration_output_module, only: read_dds_resume,write_calibration_output
+    implicit none
+    type(config_info),           intent(in)    :: config
+    type(parameter_search_info), intent(in)    :: search
+    integer(i4b),                intent(in)    :: ncid_calib
+    integer(i4b),                intent(in)    :: nSamples
+    type(trial_ledger),          intent(inout) :: ledger
+    type(search_state_type),     intent(inout) :: search_state
+    integer(i4b),                intent(inout) :: sample_best
+    integer(i4b),                intent(out)   :: nDone
+    integer(i4b),                intent(out)   :: err
+    character(*),                intent(out)   :: message
+    real(rkind),  allocatable :: r_value(:,:),r_objective(:,:)
+    logical(lgt), allocatable :: r_failed(:)
+    integer(i4b), allocatable :: r_start(:,:),r_end(:,:),r_worker(:)
+    integer(i4b) :: i
+    character(len=1024) :: cmessage
+
+    err=0
+    message='resume_dds/'
+    call read_dds_resume(trim(config%calib%resume),search%param_names,size(ledger%objective,1), &
+                         r_value,r_objective,r_failed,r_start,r_end,r_worker,nDone,err,cmessage)
+    if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+    if(nDone>=nSamples)then
+      write(message,'(a,i0,a,i0,a)') trim(message)//trim(config%calib%resume)//' already has ',nDone, &
+                                     ' trials; n_samples allows ',nSamples,', so there is nothing to continue'
+      err=20; return
+    endif
+    ledger%value(:,1:nDone)=r_value
+    ledger%objective(:,1:nDone)=r_objective
+    ledger%failed(1:nDone)=r_failed
+    ledger%start_time(:,1:nDone)=r_start
+    ledger%end_time(:,1:nDone)=r_end
+    ledger%nComplete=nDone
+    do i=1,nDone
+      call write_calibration_output(ncid_calib,i,r_worker(i),search%param_names,ledger%value(:,i), &
+                                    ledger%objective(:,i),ledger%failed(i),ledger%start_time(:,i),     &
+                                    ledger%end_time(:,i),err,cmessage)
+      if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+      call record_trial(config,i,ledger,search_state,sample_best,err,cmessage)
+      if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+    enddo
+    write(output_unit,'(A,I0,A,A)') 'DDS continues after ',nDone,' trials of ',trim(config%calib%resume)
+
+  end subroutine resume_dds
+
+  ! **************************************************************************************************
   ! Worker loop: evaluate each trial rank 0 sends, return its objectives, until told to stop.
   !
   ! A trial the model refuses or fails on is saved as a repro case and reported to rank 0 as failed,
@@ -557,6 +614,7 @@ contains
     logical(lgt) :: front(nSamples)              ! Pareto membership
     integer(i4b) :: nPop,nGen,iGen,first,last,i
     integer(i4b) :: nDone                        ! generations read from an earlier search
+    character(len=1024) :: resume_file           ! calibration file of an earlier search, if any
     real(rkind),  allocatable :: r_value(:,:),r_objective(:,:),r_distance(:,:)
     logical(lgt), allocatable :: r_failed(:)
     integer(i4b), allocatable :: r_start(:,:),r_end(:,:),r_worker(:),r_member(:,:),r_rank(:,:)
@@ -568,6 +626,8 @@ contains
     associate(settings => config%calib%nsga2)
     nPop=settings%population_size
     nGen=nSamples/nPop
+    resume_file=config%calib%resume
+    if(len_trim(settings%resume)>0) resume_file=settings%resume
     pm=settings%mutation_probability
     if(pm < 0._rkind) pm=1._rkind/real(size(search%param_names),rkind)
     allocate(f(size(ledger%objective,1),nSamples),member(nPop),rank(nPop),distance(nPop), &
@@ -580,13 +640,13 @@ contains
     ! continue an earlier search: its trials are copied into this run's file, and breeding starts from
     ! the population it kept after its last completed generation
     nDone=0
-    if(len_trim(settings%resume)>0)then
-      call read_nsga2_resume(trim(settings%resume),search%param_names,nPop,size(ledger%objective,1),   &
+    if(len_trim(resume_file)>0)then
+      call read_nsga2_resume(trim(resume_file),search%param_names,nPop,size(ledger%objective,1),   &
                              r_value,r_objective,r_failed,r_start,r_end,r_worker,r_member,r_rank,r_distance, &
                              nDone,err,cmessage)
       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
       if(nDone>=nGen)then
-        write(message,'(a,i0,a,i0,a)') trim(message)//trim(settings%resume)//' already has ',nDone, &
+        write(message,'(a,i0,a,i0,a)') trim(message)//trim(resume_file)//' already has ',nDone, &
                                        ' generations; n_samples allows ',nGen,', so there is nothing to continue'
         err=20; return
       endif
@@ -614,7 +674,7 @@ contains
         if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
       enddo
       member=r_member(:,nDone); rank=r_rank(:,nDone); distance=r_distance(:,nDone)
-      write(output_unit,'(A,I0,A,A)') 'NSGA-II continues after generation ',nDone,' of ',trim(settings%resume)
+      write(output_unit,'(A,I0,A,A)') 'NSGA-II continues after generation ',nDone,' of ',trim(resume_file)
       call report_generation(config,nDone,nGen,ledger%objective(:,member),rank)
     endif
 

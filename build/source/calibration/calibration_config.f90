@@ -90,6 +90,16 @@ contains
         case('n_samples')
           call get_value(calib_table,trim(keys(i)%key),calib%n_samples,stat=istat)
 
+        case('resume')
+          call get_value(calib_table,trim(keys(i)%key),cvalue,stat=istat)
+          if(istat==0 .and. allocated(cvalue))then
+            if(len_trim(cvalue)>len(calib%resume))then
+              message=trim(message)//'calibration.resume exceeds maximum length'
+              ierr=20; return
+            endif
+            calib%resume=trim(cvalue)
+          endif
+
         case('algorithm')
           call get_value(calib_table,trim(keys(i)%key),cvalue,stat=istat)
           if(istat/=0 .or. .not.allocated(cvalue))then
