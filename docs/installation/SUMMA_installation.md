@@ -73,7 +73,7 @@ Options default to `OFF`, except `USE_NGEN_FORCING` and `USE_NGEN_OUTPUT`, which
 | `USE_OPENWQ` | Build with the OpenWQ water-quality coupler. |
 | `SPECIFY_LAPACK_LINKS` | Take LAPACK flags from the `LIBRARY_LINKS` environment variable rather than detecting them. |
 
-With OpenMP and framework-managed forcing and output, the host program running SUMMA must initialize all BMI model instances in a process one at a time before the first update or finalization in that process. After initialization, different model instances can advance and finalize independently on any worker, provided that calls on the same instance do not overlap. For builds without OpenMP or with SUMMA-native forcing or output, concurrent BMI calls within a process are unsupported.
+With OpenMP and framework-managed forcing and output, the host program running SUMMA must initialize all BMI model instances in a process one at a time before the first update or finalization in that process. After initialization, different model instances can advance and finalize independently on any worker, provided that calls on the same instance do not overlap. For builds without OpenMP or with SUMMA-native forcing or output, concurrent BMI calls within a process are unsupported. When using SUMMA-native forcing or output, only one BMI instance may be active in a process at a time.
 
 The executable name records the options, so differently configured builds share `bin/` without
 overwriting one another: `summa.exe`, `summa_sundials.exe`, `summa_sundials_mizuroute.exe`, and so

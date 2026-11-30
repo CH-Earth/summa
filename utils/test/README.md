@@ -24,7 +24,7 @@ Tests and example domains for SUMMA, grouped by what they exercise:
   modules (metrics, parameter fields, ordered constraints, optimizers, the SUMMA parameter
   adapter), compiled from the production sources with gfortran alone; no SUMMA build, MPI,
   TOML or NetCDF. Run `test_calibration_units/run_tests.sh`.
-- [`test_ngen/`](test_ngen/readme.md) -- Provo and gauge_01073000 examples that run standalone or through NextGen with t-route routing, and a [concurrent BMI test](test_ngen/readme.md#testing-concurrent-bmi-instances) using one GRU from the included Provo dataset.
+- [`test_ngen/`](test_ngen/readme.md) -- Provo and gauge_01073000 examples that run standalone or through NextGen with t-route routing, and a [concurrent BMI test](test_ngen/readme.md#testing-concurrent-bmi-instances) using two GRUs from the included Provo dataset.
 
 Runnable right after cloning, given a build with the options named above
 (see [docs/index.md](../../docs/index.md)): `test_mizuroute/test_mizuroute_bundled.sh`,

@@ -1,4 +1,4 @@
-"""Compare two concurrent SUMMA BMI model instances with a single-instance run."""
+"""Compare two concurrent Provo catchments with their respective single-instance runs."""
 
 import argparse
 import ctypes
@@ -11,27 +11,24 @@ from threading import Barrier
 from netCDF4 import Dataset
 
 DOMAIN = Path(__file__).resolve().parent / "domain_provo"
-CATCHMENT = "cat-2863625"
+LEADING_CATCHMENT = "cat-2863625"
+TRAILING_CATCHMENT = "cat-2863819"
 
-# Number of hourly updates in the reference run and in each concurrent run.
+# Number of hourly updates per catchment in both serial and concurrent runs.
 RUN_HOURS = 48
 
 # Hours the leading model advances before the trailing model takes its first step.
 HEAD_START_HOURS = 6
 
 
-# Both runs use the same Provo GRU configuration and hourly forcing.
+# Each catchment uses its bundled GRU configuration and hourly forcing.
 def prepare_inputs(work):
-    # The bundled namelist selects one GRU. Adapt its NextGen checkout paths in a
-    # temporary directory so the same files work when SUMMA is the only checkout.
+    # Write a temporary fileManager.txt with input paths rooted at domain_provo.
     settings = DOMAIN / "settings"
     example_root = "./extern/summa/summa/utils/test/test_ngen/domain_provo"
     manager = (settings / "SUMMA/fileManager.txt").read_text()
     manager = manager.replace(example_root + "/simulations/run_1/SUMMA", str(work))
     (work / "fileManager.txt").write_text(manager.replace(example_root, str(DOMAIN)))
-    config = work / "bmi.input"
-    namelist = (settings / f"{CATCHMENT}.input").read_text()
-    config.write_text(namelist.replace(example_root + "/settings/SUMMA", str(work)))
 
     # Reuse the example's mapping from BMI names to forcing variables. Read the
     # hourly series before starting threads; the first model step is at 01:00,
@@ -40,10 +37,21 @@ def prepare_inputs(work):
     realization = json.loads(realization_file.read_text())
     modules = realization["global"]["formulations"][0]["params"]["modules"]
     names = modules[0]["params"]["variables_names_map"]
+    inputs = {}
     with Dataset(DOMAIN / "forcing/forcings.nc") as dataset:
-        row = list(dataset["ids"][:]).index(CATCHMENT)
-        forcing = {name: dataset[var][row, 1:RUN_HOURS + 1] for name, var in names.items()}
-    return config, forcing
+        ids = list(dataset["ids"][:])
+        for catchment in (LEADING_CATCHMENT, TRAILING_CATCHMENT):
+            # attrib_file_HRU_order in settings/<catchment>.input selects the GRU.
+            # Point file_manager in the temporary copy to the fileManager.txt above.
+            config = work / f"{catchment}.input"
+            namelist = (settings / config.name).read_text()
+            config.write_text(namelist.replace(example_root + "/settings/SUMMA", str(work)))
+            row = ids.index(catchment)
+            forcing = {
+                name: dataset[var][row, 1:RUN_HOURS + 1] for name, var in names.items()
+            }
+            inputs[catchment] = (config, forcing)
+    return inputs
 
 
 # The Fortran BMI bridge expects paths and variable names in fixed-size buffers.
@@ -66,15 +74,18 @@ def initialize(bmi, config):
     return model
 
 
-# Each hourly update uses its own forcing record and returns model time and runoff.
-def advance_one_hour(bmi, model, forcing, hour):
+# Supply one hourly forcing record before the model advances.
+def set_forcing(bmi, model, forcing, hour):
     for name, series in forcing.items():
         value = ctypes.c_float(series[hour])
         bmi.set_value_float(
             ctypes.byref(model), bmi_string(name), ctypes.byref(value)
         )
-    bmi.update(ctypes.byref(model))
 
+
+# Advance one time step and read its results.
+def update_and_read(bmi, model):
+    bmi.update(ctypes.byref(model))
     time = ctypes.c_double()
     runoff = ctypes.c_float()
     bmi.get_current_time(ctypes.byref(model), ctypes.byref(time))
@@ -85,69 +96,77 @@ def advance_one_hour(bmi, model, forcing, hour):
     return {"time": time.value, "runoff": runoff.value}
 
 
-# The two concurrent runs are compared with a single-instance reference run.
-def run(bmi, config, forcing):
-    # A single BMI model instance supplies the expected time and runoff at each hour.
-    reference_model = initialize(bmi, config)
-    reference_results = [
-        advance_one_hour(bmi, reference_model, forcing, hour)
-        for hour in range(RUN_HOURS)
-    ]
-    bmi.finalize(ctypes.byref(reference_model))
+def advance_hours(bmi, model, forcing, hours):
+    results = []
+    for hour in hours:
+        set_forcing(bmi, model, forcing, hour)
+        results.append(update_and_read(bmi, model))
+    return results
 
-    # Both BMI model instances start from the same inputs. Advancing the leading
-    # model first gives the workers different forcing records and model times.
-    leading_model = initialize(bmi, config)
-    trailing_model = initialize(bmi, config)
-    leading_results = [
-        advance_one_hour(bmi, leading_model, forcing, hour)
-        for hour in range(HEAD_START_HOURS)
-    ]
 
-    # Both host threads call the same library, each with its own BMI model pointer.
-    # ctypes releases the Python interpreter lock while SUMMA executes each call.
-    start_barrier = Barrier(2)
-
-    # Each worker waits for the other to be ready, then advances its assigned model hours.
-    def advance_hours(model, hours):
-        start_barrier.wait()
-        return [advance_one_hour(bmi, model, forcing, hour) for hour in hours]
-
-    # Run the leading and trailing models concurrently in separate threads; the leading
-    # model starts HEAD_START_HOURS ahead of the trailing model, but both take the same
-    # number of steps.
-    with ThreadPoolExecutor(max_workers=2) as workers:
-        leading_future = workers.submit(
-            advance_hours, leading_model, range(HEAD_START_HOURS, RUN_HOURS)
+# Each catchment's serial run supplies its expected time and runoff at each hour.
+def run(bmi, inputs):
+    references = {}
+    for catchment, (config, forcing) in inputs.items():
+        reference_model = initialize(bmi, config)
+        references[catchment] = advance_hours(
+            bmi, reference_model, forcing, range(RUN_HOURS)
         )
-        trailing_future = workers.submit(
-            advance_hours, trailing_model, range(RUN_HOURS - HEAD_START_HOURS)
+        bmi.finalize(ctypes.byref(reference_model))
+
+    # Advance the leading model first so the workers also differ in model time.
+    leading_config, leading_forcing = inputs[LEADING_CATCHMENT]
+    trailing_config, trailing_forcing = inputs[TRAILING_CATCHMENT]
+    leading_model = initialize(bmi, leading_config)
+    trailing_model = initialize(bmi, trailing_config)
+    leading_results = advance_hours(
+        bmi, leading_model, leading_forcing, range(HEAD_START_HOURS)
+    )
+    catch_up_start = RUN_HOURS - HEAD_START_HOURS
+
+    # The worker and the main thread start each pair of operations together.
+    barrier = Barrier(2)
+
+    def start_together(operation, *args):
+        barrier.wait()
+        return operation(*args)
+
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        leading = worker.submit(
+            start_together, advance_hours, bmi, leading_model, leading_forcing,
+            range(HEAD_START_HOURS, RUN_HOURS),
         )
-        leading_results.extend(leading_future.result())
-        trailing_results = trailing_future.result()
+        trailing_results = start_together(
+            advance_hours, bmi, trailing_model, trailing_forcing, range(catch_up_start)
+        )
+        leading_results.extend(leading.result())
 
-    # The trailing model must match the reference after the leading model finalizes.
-    bmi.finalize(ctypes.byref(leading_model))
+        # Release finalize and update together after the trailing forcing is in place.
+        set_forcing(bmi, trailing_model, trailing_forcing, catch_up_start)
+        closing = worker.submit(start_together, bmi.finalize, ctypes.byref(leading_model))
+        trailing_results.append(start_together(update_and_read, bmi, trailing_model))
+        closing.result()
 
-    # After finalizing the leading model, continue advancing the trailing model to catch up,
-    # and then finalize it.
-    for hour in range(RUN_HOURS - HEAD_START_HOURS, RUN_HOURS):
-        trailing_results.append(advance_one_hour(bmi, trailing_model, forcing, hour))
+    # Finish the remaining trailing hours after the leading model has finalized.
+    trailing_results.extend(
+        advance_hours(bmi, trailing_model, trailing_forcing,
+                      range(catch_up_start + 1, RUN_HOURS))
+    )
     bmi.finalize(ctypes.byref(trailing_model))
 
-    # Check that both the leading and trailing models match the reference
-    for name, results in [("leading", leading_results), ("trailing", trailing_results)]:
-        for hour in range(RUN_HOURS):
-            for variable, wanted in reference_results[hour].items():
+    # Compare each catchment with its serial reference
+    for catchment, results in [
+        (LEADING_CATCHMENT, leading_results), (TRAILING_CATCHMENT, trailing_results)
+    ]:
+        for hour, expected in enumerate(references[catchment]):
+            for variable, wanted in expected.items():
                 actual = results[hour][variable]
-                # Check bit-for-bit equality with the reference; concurrency should not
-                # affect results.
                 if actual != wanted:
                     raise AssertionError(
-                        f"{name} BMI model, hour {hour + 1}, {variable}: "
+                        f"{catchment}, hour {hour + 1}, {variable}: "
                         f"expected {wanted}, got {actual}"
                     )
-    print(f"PASS: both BMI model instances matched the reference for all {RUN_HOURS} hours")
+    print(f"PASS: both catchments matched their serial references for all {RUN_HOURS} hours")
 
 
 if __name__ == "__main__":
@@ -165,5 +184,4 @@ if __name__ == "__main__":
         function.errcheck = check_bmi_status
 
     with TemporaryDirectory() as directory:
-        config, forcing = prepare_inputs(Path(directory))
-        run(bmi, config, forcing)
+        run(bmi, prepare_inputs(Path(directory)))

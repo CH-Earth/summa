@@ -19,7 +19,7 @@ a t-route run), see [`../test_mizuroute/`](../test_mizuroute/README.md).
 
 ## Testing concurrent BMI instances
 
-The [Python test driver](test_concurrent_bmi_instances.py) loads the SUMMA shared library once with `ctypes.CDLL` and runs the `domain_provo` example first in a single thread to get a reference result. It then runs two BMI instances on separate threads, giving one a head start, and checks that model time and runoff match the reference at every time step.
+The [Python test driver](test_concurrent_bmi_instances.py) runs two Provo catchments individually, then concurrently with one six hours ahead. When the leading instance finishes, the two threads start its finalization and the trailing instance’s next update together. The trailing instance completes its last five hours after finalization. The test compares each catchment’s model time and runoff with its own serial reference at every time step.
 
 The test requires a Python environment with `netCDF4` installed (for example, the [included `ngen` Conda environment](python_env/environment.yml)) and a SUMMA BMI library built with `-DUSE_NEXTGEN=ON`, `-DSUMMA_ENABLE_OPENMP=ON`, and the default host-managed forcing and output (`-DUSE_NGEN_FORCING=ON -DUSE_NGEN_OUTPUT=ON`).
 
