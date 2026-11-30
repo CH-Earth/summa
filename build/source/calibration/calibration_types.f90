@@ -101,6 +101,7 @@ module calibration_types
   real(rkind)                    :: crossover_eta = 20._rkind      ! SBX distribution index
   real(rkind)                    :: mutation_probability = -1._rkind ! chance each variable mutates; negative is 1/nParam
   real(rkind)                    :: mutation_eta = 20._rkind       ! polynomial-mutation distribution index
+  character(len=1024)            :: resume = ''                    ! calibration file of an earlier search to continue
  end type nsga2_info
 
  ! -----------------------------------------------------------------------------------------------------------

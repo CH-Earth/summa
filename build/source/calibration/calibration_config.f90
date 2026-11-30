@@ -166,6 +166,15 @@ contains
         case('crossover_eta');         call get_value(nsga2_table, trim(keys(i)%key), nsga2%crossover_eta,         stat=istat)
         case('mutation_probability');  call get_value(nsga2_table, trim(keys(i)%key), nsga2%mutation_probability,  stat=istat)
         case('mutation_eta');          call get_value(nsga2_table, trim(keys(i)%key), nsga2%mutation_eta,          stat=istat)
+        case('resume')
+          call get_value(nsga2_table, trim(keys(i)%key), cvalue, stat=istat)
+          if(istat==0 .and. allocated(cvalue))then
+            if(len_trim(cvalue)>len(nsga2%resume))then
+              message=trim(message)//'calibration.nsga2.resume exceeds maximum length'
+              ierr=20; return
+            endif
+            nsga2%resume=trim(cvalue)
+          endif
         case default
           message=trim(message)//'unexpected entry: calibration.nsga2.'//trim(keys(i)%key)
           ierr=20; return

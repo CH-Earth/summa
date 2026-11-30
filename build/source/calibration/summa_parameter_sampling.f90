@@ -531,6 +531,7 @@ contains
     USE nsga2,                     only: crowding_distance,select_survivors,make_offspring
     USE summa_simulation,          only: oriented_objectives
     USE calibration_output_module, only: write_generation_output,write_pareto_front
+    USE calibration_output_module, only: read_nsga2_resume,write_calibration_output
     implicit none
     procedure(feasibility_callback) :: is_feasible
     class(*), intent(inout) :: context
@@ -555,6 +556,10 @@ contains
     integer(i4b), allocatable :: keep(:)         ! survivors' positions in combined
     logical(lgt) :: front(nSamples)              ! Pareto membership
     integer(i4b) :: nPop,nGen,iGen,first,last,i
+    integer(i4b) :: nDone                        ! generations read from an earlier search
+    real(rkind),  allocatable :: r_value(:,:),r_objective(:,:),r_distance(:,:)
+    logical(lgt), allocatable :: r_failed(:)
+    integer(i4b), allocatable :: r_start(:,:),r_end(:,:),r_worker(:),r_member(:,:),r_rank(:,:)
     real(rkind)  :: pm
     character(len=1024) :: cmessage
 
@@ -572,7 +577,48 @@ contains
       return
     endif
 
-    do iGen=1,nGen
+    ! continue an earlier search: its trials are copied into this run's file, and breeding starts from
+    ! the population it kept after its last completed generation
+    nDone=0
+    if(len_trim(settings%resume)>0)then
+      call read_nsga2_resume(trim(settings%resume),search%param_names,nPop,size(ledger%objective,1),   &
+                             r_value,r_objective,r_failed,r_start,r_end,r_worker,r_member,r_rank,r_distance, &
+                             nDone,err,cmessage)
+      if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+      if(nDone>=nGen)then
+        write(message,'(a,i0,a,i0,a)') trim(message)//trim(settings%resume)//' already has ',nDone, &
+                                       ' generations; n_samples allows ',nGen,', so there is nothing to continue'
+        err=20; return
+      endif
+      last=nDone*nPop
+      ledger%value(:,1:last)=r_value
+      ledger%objective(:,1:last)=r_objective
+      ledger%failed(1:last)=r_failed
+      ledger%start_time(:,1:last)=r_start
+      ledger%end_time(:,1:last)=r_end
+      ledger%nComplete=ledger%nComplete+last
+      do i=1,last
+        call write_calibration_output(ncid_calib,i,r_worker(i),search%param_names,ledger%value(:,i), &
+                                      ledger%objective(:,i),ledger%failed(i),ledger%start_time(:,i),     &
+                                      ledger%end_time(:,i),err,cmessage)
+        if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+        if(ledger%failed(i))then
+          f(:,i)=0.1_rkind*huge(1._rkind)
+        else
+          f(:,i)=oriented_objectives(config,ledger%objective(:,i))
+        endif
+      enddo
+      do iGen=1,nDone
+        call write_generation_output(ncid_calib,iGen,(iGen-1)*nPop+1,iGen*nPop,r_member(:,iGen), &
+                                     r_rank(:,iGen),r_distance(:,iGen),err,cmessage)
+        if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+      enddo
+      member=r_member(:,nDone); rank=r_rank(:,nDone); distance=r_distance(:,nDone)
+      write(output_unit,'(A,I0,A,A)') 'NSGA-II continues after generation ',nDone,' of ',trim(settings%resume)
+      call report_generation(config,nDone,nGen,ledger%objective(:,member),rank)
+    endif
+
+    do iGen=nDone+1,nGen
       first=(iGen-1)*nPop+1
       last=iGen*nPop
 

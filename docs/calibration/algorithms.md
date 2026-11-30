@@ -145,11 +145,26 @@ A shared spin-up restart initializes every trial's model state. A selected
 physical parameter export supports a standalone simulation. Neither contains
 the complete state of the optimization algorithm.
 
-The current driver does not read a prior calibration NetCDF to restore DDS elite
-state, pending tasks, random-number state, or NSGA-II population/generation state.
-Increasing `n_samples` and launching again starts another search, not a supported
-continuation of the old one. Changing the budget also changes the DDS progress
-schedule.
+An NSGA-II search can be continued in a new job, for searches longer than a
+job's time limit. The calibration file is synced after every trial and
+generation, so a job stopped by its time limit leaves every completed generation
+readable. Point a new run with a larger `n_samples` at that file:
+
+```toml
+[calibration]
+n_samples = 960        # total over both jobs
+
+[calibration.nsga2]
+population_size = 120
+resume = "/path/to/first_job/output/case_run0001_calibration.nc"
+```
+
+The new run copies the earlier trials and populations into its own calibration
+file and breeds its next generation from the population kept after the last
+completed generation. Trials of a generation the stopped job did not finish are
+run again. The shared spin-up runs again at the start of the new job. The population size, searched parameters and targets must match. The
+random-number state is not restored, so the continued search does not repeat the
+trials an uninterrupted one would have drawn. DDS cannot be continued.
 
 Optimization checkpoints, population seeding from a coarse-resolution
 calibration, and recovery of in-flight MPI work require explicit additional
