@@ -3,6 +3,8 @@
 import argparse
 import ctypes
 import json
+import re
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,12 +25,12 @@ HEAD_START_HOURS = 6
 
 # Each catchment uses its bundled GRU configuration and hourly forcing.
 def prepare_inputs(work):
-    # Write a temporary fileManager.txt with input paths rooted at domain_provo.
     settings = DOMAIN / "settings"
+    summa_settings = settings / "SUMMA"
     example_root = "./extern/summa/summa/utils/test/test_ngen/domain_provo"
-    manager = (settings / "SUMMA/fileManager.txt").read_text()
-    manager = manager.replace(example_root + "/simulations/run_1/SUMMA", str(work))
-    (work / "fileManager.txt").write_text(manager.replace(example_root, str(DOMAIN)))
+    example_settings = example_root + "/settings/SUMMA"
+    example_output = example_root + "/simulations/run_1/SUMMA"
+    manager_template = (summa_settings / "fileManager.txt").read_text()
 
     # Reuse the example's mapping from BMI names to forcing variables. Read the
     # hourly series before starting threads; the first model step is at 01:00,
@@ -40,12 +42,34 @@ def prepare_inputs(work):
     inputs = {}
     with Dataset(DOMAIN / "forcing/forcings.nc") as dataset:
         ids = list(dataset["ids"][:])
-        for catchment in (LEADING_CATCHMENT, TRAILING_CATCHMENT):
+        # We make the different catchments use different routing decisions.
+        # If an instance picks up the other catchment's routing decision,
+        # its runoff can differ from its own serial reference and cause the test to fail.
+        for catchment, routing in (
+            (LEADING_CATCHMENT, "timeDlay"),  # spread runoff over multiple time steps
+            (TRAILING_CATCHMENT, "qInstant"),  # send runoff to the channel this time step
+        ):
+            run_dir = work / catchment
+            shutil.copytree(summa_settings, run_dir)
+            decisions = run_dir / "modelDecisions.txt"
+            decision_text = re.sub(
+                r"(?m)^(subRouting[ \t]+)\S+",
+                rf"\g<1>{routing}",
+                decisions.read_text(),
+                count=1,
+            )
+            decisions.write_text(decision_text)
+
+            # Use this catchment's copy for settings and output.
+            manager = manager_template.replace(example_settings, str(run_dir))
+            manager = manager.replace(example_output, str(run_dir))
+            (run_dir / "fileManager.txt").write_text(manager.replace(example_root, str(DOMAIN)))
+
             # attrib_file_HRU_order in settings/<catchment>.input selects the GRU.
-            # Point file_manager in the temporary copy to the fileManager.txt above.
-            config = work / f"{catchment}.input"
+            config = run_dir / f"{catchment}.input"
             namelist = (settings / config.name).read_text()
-            config.write_text(namelist.replace(example_root + "/settings/SUMMA", str(work)))
+            config.write_text(namelist.replace(example_settings, str(run_dir)))
+
             row = ids.index(catchment)
             forcing = {
                 name: dataset[var][row, 1:RUN_HOURS + 1] for name, var in names.items()
@@ -141,7 +165,8 @@ def run(bmi, inputs):
         )
         leading_results.extend(leading.result())
 
-        # Release finalize and update together after the trailing forcing is in place.
+        # Use the barrier to give finalization a chance to overlap an update
+        # that may be reading the shared snow and ice lookup tables.
         set_forcing(bmi, trailing_model, trailing_forcing, catch_up_start)
         closing = worker.submit(start_together, bmi.finalize, ctypes.byref(leading_model))
         trailing_results.append(start_together(update_and_read, bmi, trailing_model))

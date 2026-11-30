@@ -19,7 +19,7 @@ a t-route run), see [`../test_mizuroute/`](../test_mizuroute/README.md).
 
 ## Testing concurrent BMI instances
 
-The [Python test driver](test_concurrent_bmi_instances.py) runs two Provo catchments individually, then concurrently with one six hours ahead. When the leading instance finishes, the two threads start its finalization and the trailing instance’s next update together. The trailing instance completes its last five hours after finalization. The test compares each catchment’s model time and runoff with its own serial reference at every time step.
+The [Python test driver](test_concurrent_bmi_instances.py) runs two Provo catchments individually, then concurrently with one six hours ahead. To exercise different settings between the two model instances, the leading catchment (`cat-2863625`) uses delayed routing (`timeDlay`) and the trailing catchment (`cat-2863819`) uses instantaneous routing (`qInstant`). When the leading instance finishes, the two threads start its finalization and the trailing instance’s next update together. The trailing instance completes its last five hours after finalization. The test compares each catchment’s model time and runoff with its own serial reference at every time step.
 
 The test requires a Python environment with `netCDF4` installed (for example, the [included `ngen` Conda environment](python_env/environment.yml)) and a SUMMA BMI library built with `-DUSE_NEXTGEN=ON`, `-DSUMMA_ENABLE_OPENMP=ON`, and the default host-managed forcing and output (`-DUSE_NGEN_FORCING=ON -DUSE_NGEN_OUTPUT=ON`).
 
