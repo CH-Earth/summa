@@ -355,7 +355,7 @@ subroutine summa_paramUpdate(summa1_struc, err, message)
  err=0; message='summa_paramUpdate/'
 
  ! free the snow/ice look-up tables built from previous parameter values (every HRU is re-pointed below)
-#ifndef NGEN_ACTIVE
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
  call T2H_lookup_reset()
 #endif
 
