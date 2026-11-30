@@ -26,7 +26,7 @@ USE scratch_module,only:sizeScratch  ! size the per-thread scratch arrays
 
 ! provide access to the derived types and classes used to define data structures and class objects
 USE data_types,only:&
-                    var_i,              & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,              & ! data vector (rkind)
                     var_ilength,        & ! data vector with variable length dimension (i4b)
                     var_dlength,        & ! data vector with variable length dimension (rkind)
@@ -59,7 +59,6 @@ USE globalData,only:iname_soil      ! named variables for soil
 USE globalData,only:iname_glce      ! named variables for glacier ice
 USE globalData,only:iname_lake      ! named variables for lake
 USE globalData,only:upland          ! horizontal domain type for upland
-USE globalData,only:soilLateralFlow ! flag: soil layers drain laterally
 
 ! constants
 USE multiconst,only:&
@@ -182,7 +181,7 @@ subroutine computFlux(&
   real(rkind),intent(in)             :: mLayerVolFracIceTrial(:)    ! trial value for volumetric fraction of ice (-)
   ! input: data structures
   type(model_options),intent(in)     :: model_decisions(:)          ! model decisions
-  type(var_i),        intent(in)     :: type_data                   ! type of vegetation and soil
+  type(hru_properties),        intent(in)     :: type_data                   ! type of vegetation and soil
   type(var_dlength),  intent(in)     :: mpar_data                   ! model parameters
   type(var_d),        intent(in)     :: forc_data                   ! model forcing data
   type(var_dlength),  intent(in)     :: bvar_data                   ! model variables for the local basin
@@ -258,7 +257,7 @@ subroutine computFlux(&
   associate(nSnLaSoGlNrg => indx_data%var(iLookINDEX%nSnLaSoGlNrg)%dat(1)) ! intent(in): [i4b] number of energy state variables in the layer domains
     if (nSnLaSoGlNrg>0) then ! if necessary, calculate energy fluxes at layer interfaces through the snow and soil domain
       call initialize_snowLakeSoilGlceNrgFlux
-      call snowLakeSoilGlceNrgFlux(in_snowLakeSoilGlceNrgFlux,mpar_data,indx_data,prog_data,diag_data,flux_data,io_snowLakeSoilGlceNrgFlux,out_snowLakeSoilGlceNrgFlux)
+      call snowLakeSoilGlceNrgFlux(model_decisions, in_snowLakeSoilGlceNrgFlux,mpar_data,indx_data,prog_data,diag_data,flux_data,io_snowLakeSoilGlceNrgFlux,out_snowLakeSoilGlceNrgFlux)
       call finalize_snowLakeSoilGlceNrgFlux; if(err/=0)then; return; endif
     end if
   end associate
@@ -267,7 +266,7 @@ subroutine computFlux(&
   associate(ixVegHyd => indx_data%var(iLookINDEX%ixVegHyd)%dat(1)) ! intent(in): [i4b] index of canopy hydrology state variable (mass)
     if (ixVegHyd/=integerMissing) then ! if necessary, calculate liquid water fluxes through vegetation
       call initialize_vegLiqFlux
-      call vegLiqFlux(in_vegLiqFlux,mpar_data,diag_data,out_vegLiqFlux)
+      call vegLiqFlux(model_decisions, in_vegLiqFlux,mpar_data,diag_data,out_vegLiqFlux)
       call finalize_vegLiqFlux; if(err/=0)then; return; endif
     end if
   end associate
@@ -316,7 +315,7 @@ subroutine computFlux(&
   associate(nSoilOnlyHyd => indx_data%var(iLookINDEX%nSoilOnlyHyd)%dat(1)) ! intent(in): [i4b] number of hydrology variables in the soil
     if (nSoilOnlyHyd>0) then ! if necessary, calculate the liquid flux through soil
       call initialize_soilLiqFlux
-      call soilLiqFlux(in_soilLiqFlux,mpar_data,indx_data,prog_data,diag_data,flux_data,io_soilLiqFlux,out_soilLiqFlux)
+      call soilLiqFlux(model_decisions, in_soilLiqFlux,mpar_data,indx_data,prog_data,diag_data,flux_data,io_soilLiqFlux,out_soilLiqFlux)
       call finalize_soilLiqFlux; if(err/=0)then; return; endif
     else
       call forcingNoSoil ! define forcing for the domain beneath for the case of no soil layers
@@ -328,11 +327,11 @@ subroutine computFlux(&
   associate(nSoilOnlyHyd => indx_data%var(iLookINDEX%nSoilOnlyHyd)%dat(1)) ! intent(in): [i4b] number of hydrology variables in the soil domain
     if (nSoilOnlyHyd>0) then ! check if computing soil hydrology
       ! beside a big bucket only the upland drains laterally, since run_oneGRU routes column outflow from the upland alone
-      if (.not.(soilLateralFlow .and. (local_ixGroundwater/=bigBucket .or. domType==upland)) .and. nGlce==0) then ! set baseflow fluxes to zero if nothing flows laterally
+      if (.not.(type_data%soilLateralFlow .and. (local_ixGroundwater/=bigBucket .or. domType==upland)) .and. nGlce==0) then ! set baseflow fluxes to zero if nothing flows laterally
         call zeroBaseflowFluxes
       else ! compute the lateral flow: topmodel-ish shallow groundwater, the soil column beside a big bucket, or glacier debris
         call initialize_groundwatr; if(err/=0)then; return; endif
-        call groundwatr(in_groundwatr,mpar_data,prog_data,flux_data,io_groundwatr,out_groundwatr)
+        call groundwatr(type_data%data_step, model_decisions(iLookDECISIONS%hc_profile)%iDecision, in_groundwatr,mpar_data,prog_data,flux_data,io_groundwatr,out_groundwatr)
         call finalize_groundwatr;   if(err/=0)then; return; endif
       end if
       call computBaseflowRunoff ! compute total baseflow from soil and runoff

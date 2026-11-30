@@ -19,6 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module run_oneHRU_module
+USE data_types, only: physics_settings
 
 ! numerical recipes data types
 USE nr_type
@@ -31,7 +32,7 @@ USE data_types,only:&
                dom_intVec,               & ! x%dom(:)%var(:)%dat            (i4b)
                dom_doubleVec,            & ! x%dom(:)%var(:)%dat            (rkind)
                dom_z_vLookup,            & ! x%dom(:)%z(:)%var(:)%lookup(:) (rkind)
-               var_i,                    & ! x%var(:)                (i4b)
+               hru_properties, & ! HRU classification and parameters
                var_d,                    & ! x%var(:)                (rkind)
                var_dlength                 ! x%var(:)%dat            (rkind)
 
@@ -46,7 +47,6 @@ USE globalData,only:glacDbr                ! horizontal domain type for glacier 
 USE globalData,only:wetland                ! horizontal domain type for wetland areas
 
 ! provide access to Noah-MP constants
-USE module_sf_noahmplsm,only:isWater       ! parameter for water land cover type
 
 ! provide access to the named variables that describe elements of parameter structures
 USE var_lookup,only:iLookTYPE              ! look-up values for classification of veg, soils etc.
@@ -62,9 +62,6 @@ USE var_lookup,only:iLookDIAG              ! look-up values for local column mod
 USE var_lookup,only:iLookINDEX             ! look-up values for local column index variables
 
 ! these are needed because we cannot access them in modules locally if we might use those modules with Actors
-USE globalData,only:fracJulDay             ! fractional julian days since the start of year
-USE globalData,only:yearLength             ! number of days in the current year
-USE globalData,only:tmZoneOffsetFracDay    ! time zone offset in fractional days
 
 implicit none
 private
@@ -75,7 +72,7 @@ contains
 ! ************************************************************************************************
 ! public subroutine run_oneHRU: simulation for a single HRU
 ! ************************************************************************************************
-subroutine run_oneHRU(&
+subroutine run_oneHRU(physics, &
                       ! model control
                       hru_nc,              & ! intent(in):    hru index in netcdf
                       hruId,               & ! intent(in):    hruId
@@ -84,6 +81,7 @@ subroutine run_oneHRU(&
                       ndom,                & ! intent(in):    number of domains
                       domInfo,             & ! intent(inout): domain type and number of layers
                       ! data structures (input)
+                      fracJulDay, yearLength, &
                       typeData,            & ! intent(in):    local classification of soil veg etc. for each HRU
                       attrData,            & ! intent(in):    local attributes for each HRU
                       lookupData,          & ! intent(in):    local lookup tables for each HRU
@@ -103,6 +101,7 @@ subroutine run_oneHRU(&
   implicit none
   ! ----- define dummy variables ------------------------------------------------------------------------------------------
   ! model control
+  type(physics_settings), intent(in) :: physics
   integer(i4b)       , intent(in)    :: hru_nc              ! hru index in netcdf
   integer(i8b)       , intent(in)    :: hruId               ! hruId
   type(dom_d)        , intent(inout) :: dt_init             ! used to initialize the length of the sub-step for each HRU
@@ -110,7 +109,9 @@ subroutine run_oneHRU(&
   integer(i4b)       , intent(in)    :: ndom                ! number of domains
   type(dom_info)     , intent(inout) :: domInfo(:)          ! domain type and number of layers
   ! data structures (input)
-  type(var_i)        , intent(in)    :: typeData            ! x%var(:)                 -- local classification of soil veg etc. for each HRU
+  real(rkind), intent(in) :: fracJulDay
+  integer(i4b), intent(in) :: yearLength
+  type(hru_properties)        , intent(in)    :: typeData            ! x%var(:)                 -- local classification of soil veg etc. for each HRU
   type(var_d)        , intent(in)    :: attrData            ! x%var(:)                 -- local attributes for each HRU
   type(dom_z_vLookup), intent(in)    :: lookupData          ! x%dom(:)%z(:)%var(:)%lookup(:) -- local lookup tables for each HRU
   type(var_dlength)  , intent(in)    :: bvarData            ! x%var(:)%dat             -- basin-average variables
@@ -146,7 +147,7 @@ subroutine run_oneHRU(&
     diagData%dom(i)%var(iLookDIAG%numFluxCalls)%dat(1) = 0._rkind
 
     ! if water pixel or if the fraction of the domain is zero, do not run the model
-    if ( typeData%var(iLookTYPE%vegTypeIndex)==isWater .or. progData%dom(i)%var(iLookPROG%DOMarea)%dat(1) <= 0._rkind )then
+    if ( typeData%var(iLookTYPE%vegTypeIndex)==typeData%noahmp%isWater .or. progData%dom(i)%var(iLookPROG%DOMarea)%dat(1) <= 0._rkind )then
       ! Set wall_clock time to zero so it does not get a random value
       diagData%dom(i)%var(iLookDIAG%wallClockTime)%dat(1) = 0._rkind
 
@@ -173,7 +174,7 @@ subroutine run_oneHRU(&
       ! ----- hru forcing ----------------------------------------------------------------------------------------------------
 
       ! compute derived forcing variables, different for each domain type
-      call derivforce(&
+      call derivforce(physics, typeData%data_step, &
                       is_glac,              & ! intent(in):    flag to indicate if is a glacier domain
                       domInfo(i)%dom_type == upland, & ! intent(in): flag to indicate if the domain can have a canopy
                       forcData,             & ! intent(inout): vector of model forcing data
@@ -182,13 +183,12 @@ subroutine run_oneHRU(&
                       progData%dom(i),      & ! intent(in):    data structure of model prognostic variables
                       diagData%dom(i),      & ! intent(inout): data structure of model diagnostic variables
                       fluxData%dom(i),      & ! intent(inout): data structure of model fluxes
-                      tmZoneOffsetFracDay,  & ! intent(inout): time zone offset in fractional days
                       err,cmessage)           ! intent(out):   error control
       if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
       ! ----- run the model --------------------------------------------------------------------------------------------------
 
       ! run the model for a single HRU
-      call coupled_em(&
+      call coupled_em(physics, typeData%data_step, &
                      ! model control
                      hruId,               & ! intent(in):    hruId
                      dt_init%dom(i),      & ! intent(inout): initial time step

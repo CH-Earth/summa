@@ -19,20 +19,19 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module noahmpContext_module
+USE data_types, only: model_options
 
 ! data types
 USE nr_type
 
 ! global variables
 USE globalData,only:&
-                    model_decisions,      & ! model decision structure
                     greenVegFrac_monthly, & ! fraction of green vegetation in each month (0-1)
-                    urbanVegCategory,     & ! vegetation category for urban areas
                     overwriteRSMIN          ! flag to overwrite RSMIN
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
-                    var_i,            & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_dlength         ! data vector with variable length dimension (rkind)
 
 ! named variables defining elements in the data structures
@@ -55,19 +54,19 @@ contains
  ! ************************************************************************************************
  ! public subroutine noahmpContext: get the Noah-MP parameters for a single HRU
  ! ************************************************************************************************
- ! NOTE: copies the HRU's values out of the shared read-only tables, so concurrent HRUs do not overwrite each other
- subroutine noahmpContext(&
+ ! Apply the domain parameters to the HRU's table values.
+ subroutine noahmpContext(model_decisions, &
                           type_data,         & ! intent(in):  type of vegetation and soil
                           mpar_data,         & ! intent(in):  model parameters
                           context,           & ! intent(out): Noah-MP parameters for this HRU
                           err,message)         ! intent(out): error control
  ! -------------------------------------------------------------------------------------------------
  ! modules
- USE NOAHMP_ROUTINES,only:redprm             ! assign Noah-MP parameters from the tables
  implicit none
  ! -------------------------------------------------------------------------------------------------
  ! input/output
- type(var_i),intent(in)            :: type_data      ! type of vegetation and soil
+ type(model_options), intent(in) :: model_decisions(:)
+ type(hru_properties),intent(in)   :: type_data      ! type of vegetation and soil
  type(var_dlength),intent(in)      :: mpar_data      ! model parameters
  type(noahmp_context),intent(out)  :: context        ! Noah-MP parameters for this HRU
  integer(i4b),intent(out)          :: err            ! error code
@@ -76,15 +75,7 @@ contains
  ! initialize error control
  err=0; message='noahmpContext/'
 
- ! populate parameters from the Noah-MP tables
- ! Passing an unrealistically large number of soil layers in order to pass the check for NROOT, that is done to avoid making any changes to Noah-MP code.
- !  --> NROOT from Noah-MP veg tables (as read here) is not used in SUMMA
- call REDPRM(type_data%var(iLookTYPE%vegTypeIndex),      & ! vegetation type index
-             type_data%var(iLookTYPE%soilTypeIndex),     & ! soil type
-             type_data%var(iLookTYPE%slopeTypeIndex),    & ! slope type index
-             10000_i4b,                                  & ! number of soil layers
-             urbanVegCategory,                           & ! vegetation category for urban areas
-             context)                                      ! Noah-MP parameters for this HRU
+ context = type_data%noahmp
 
  ! overwrite the minimum resistance
  if(overwriteRSMIN) context%RSMIN = mpar_data%var(iLookPARAM%minStomatalResistance)%dat(1)

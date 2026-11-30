@@ -196,6 +196,8 @@ subroutine summa_paramInit(summa1_struc, err, message)
  USE summaFileManager,only:LOCAL_ATTRIBUTES                  ! name of model attributes files
  USE summaFileManager,only:LOCALPARAM_INFO,BASINPARAM_INFO   ! files defining the default values and constraints for model parameters
  USE summaFileManager,only:GENPARM,VEGPARM,SOILPARM,MPTABLE  ! files defining the noah tables
+ USE globalData, only: soilLateralFlow
+ USE NOAHMP_ROUTINES, only: REDPRM
  implicit none
  ! dummy variables
  type(summa1_type_dec),intent(inout)   :: summa1_struc       ! master summa data structure
@@ -295,6 +297,15 @@ subroutine summa_paramInit(summa1_struc, err, message)
                                      err,cmessage)                                                   ! error control
    if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
+   ! Keep the table row used by this HRU after the next case reads its tables.
+   associate(hru => typeStruct%gru(iGRU)%hru(iHRU))
+     hru%soilLateralFlow = soilLateralFlow
+     hru%data_step = summa1_struc%data_step
+     ! SUMMA does not use NROOT from the Noah table. Allow any table rooting depth.
+     call REDPRM(hru%var(iLookTYPE%vegTypeIndex), hru%var(iLookTYPE%soilTypeIndex), &
+                 hru%var(iLookTYPE%slopeTypeIndex), 10000_i4b, urbanVegCategory, hru%noahmp)
+   end associate
+
    ! copy over to the parameter structure
    do iDOM=1,gru_struc(iGRU)%hruInfo(iHRU)%domCount
 
@@ -356,7 +367,9 @@ subroutine summa_paramUpdate(summa1_struc, err, message)
  err=0; message='summa_paramUpdate/'
 
  ! free the snow/ice look-up tables built from previous parameter values (every HRU is re-pointed below)
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
  call T2H_lookup_reset()
+#endif
 
  ! *****************************************************************************
  ! *** compute derived model variables for the basin as a whole

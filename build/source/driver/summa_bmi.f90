@@ -34,10 +34,6 @@ module summabmi
 #endif
   USE summa_type, only: summa1_type_dec                       ! master summa data type
   USE summa_type, only: config_info                           ! summa configuration settings
-  USE build_options, only: ngen_active, ngen_output_active    ! build-time option flags
-  USE data_types, only: gru2hru_map                           ! mapping between the GRUs and HRUs
-  USE data_types, only: hru2gru_map                           ! mapping between the GRUs and HRUs
-  USE data_types, only: model_options                         ! the model decision structure
   USE data_types, only: var_info                              ! metadata for variables in each model structure
   USE data_types, only: extended_info                         ! extended metadata for variables in each model structure  
   USE data_types, only: file_info                             ! metadata for model forcing datafile
@@ -50,18 +46,14 @@ module summabmi
   USE summa_forcing, only: summa_readForcing                  ! used to read forcing data
   USE summa_modelRun, only: summa_runPhysics                  ! used to run the summa physics for one time step
   USE summa_writeOutput, only: summa_writeOutputFiles         ! used to write the summa output files
-  ! utility functions
-  USE summa_util, only: stop_program                          ! used to stop the summa program (with errors)
-  USE summa_util, only: handle_err                            ! used to process errors
   ! global data
   USE globalData, only: integerMissing                        ! missing integer
-  USE globalData, only: print_step_freq                       ! frequency of printing model output
   USE globalData, only: numtim                                ! number of native forcing intervals
+  USE globalData, only: dJulianStart, refJulDay
   USE globalData, only: data_step                             ! length of time steps for the outermost timeloop
   USE globalData, only: startGRU                              ! index of the starting GRU for run
   USE globalData, only: ixRestart_iy,ixRestart_im,ixRestart_id,ixRestart_end,ixRestart_never ! restart file frequency options
   USE globalData, only: gru_struc                             ! HRU information for given GRU
-  USE globalData, only: index_map                             ! GRU information for given HRU
   USE globalData, only: model_decisions                       ! model decision structure 
   USE globalData, only: fileout, output_fileSuffix            ! output filename and suffix
   USE globalData, only: outFreq                               ! output frequency flags
@@ -74,7 +66,6 @@ module summabmi
   USE globalData, only: nHRUrun                               ! number of HRUs in the run domain
   USE globalData, only: nGRUrun                               ! number of GRUs in the run domain
   USE globalData, only: maxDOM                                ! maximum number of domains (every HRU may have multiple) in the run domain
-  USE globalData, only: urbanVegCategory                      ! vegetation category for urban areas
 #ifndef NGEN_FORCING_ACTIVE
   USE globalData, only: nHRUfile                              ! number of HRUs in the forcing file
   USE globalData, only: forcFileInfo                          ! file info for model forcing data
@@ -84,12 +75,8 @@ module summabmi
   USE globalData, only: statCounter, outputTimeStep           ! timestep in output files and time counter for stats
   USE globalData, only: resetStats, finalizeStats             ! flags to reset and finalize statistics
   USE globalData, only: oldTime                               ! time for the previous model time step
-  USE globalData, only: elapsedInit                           ! elapsed time for the initialization
-  USE globalData, only: elapsedSetup                          ! elapsed time for the parameter setup
-  USE globalData, only: elapsedRestart                        ! elapsed time to read restart data
   USE globalData, only: elapsedRead                           ! elapsed time for the forcing data read
   USE globalData, only: elapsedWrite                          ! elapsed time for the stats/write
-  USE globalData, only: elapsedPhysics                        ! elapsed time for the physics
   ! provide access to the named variables that describe elements of parent model structures
   USE var_lookup, only: iLookTIME                             ! named variables for time data structure
   USE var_lookup, only: iLookATTR                             ! named variables for real valued attribute data structure
@@ -98,23 +85,26 @@ module summabmi
   USE var_lookup, only: iLookDIAG                             ! named variables for local diagnostic variables
   USE var_lookup, only: iLookPROG                             ! named variables for local prognostic variables
   USE var_lookup, only: iLookBVAR                             ! named variables for basin (GRU) variables
-  USE var_lookup, only: maxvarDecisions                       ! maximum number of decisions
   USE var_lookup, only: maxvarFreq                            ! maximum number of output files
 
   implicit none
 
   ! Define the attributes of the model.
   type :: summa_model
-     integer(i4b)                       :: timeStep                          ! index of model time step
      type(summa1_type_dec), allocatable :: summa1_struc(:)                   ! master summa data structure
-     type(gru2hru_map), allocatable     :: gru_struc(:)                      ! HRU information for given GRU
-     type(hru2gru_map), allocatable     :: index_map(:)                      ! GRU information for given HRU
-     type(model_options)                :: model_decisions(maxvarDecisions)  ! the model decisions, could change if different decisions for different GRUs
+     integer(i4b) :: timeStep = 0  ! first forcing interval is 1 after initialization
+     integer(i4b) :: numtim
+     real(rkind) :: elapsedPhysics = 0._rkind, elapsedUpdateArea = 0._rkind
+     ! Returned BMI pointers stay valid between calls to this handle.
+     real, pointer :: ptr_buffer(:) => null()
+     integer, pointer :: iptr_buffer(:) => null()
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
+     ! State needed by the serial native file drivers.
      character(len=256)                 :: fileout, output_fileSuffix        ! output filename and suffix
      logical(lgt),dimension(maxvarFreq) :: outFreq                           ! true if the output frequency is desired
      integer(i4b),dimension(maxvarFreq) :: ncid                              ! netcdf output file id
-     integer(i4b)                       :: maxLayers,maxSnowLayers           ! maximum number of layers and snow layers, could be different for different GRUs
-     integer(i4b)                       :: maxLakeLayers,maxGlceLayers,maxSoilLayers ! maximum number of lake, soil, and glce layers
+     integer(i4b)                       :: maxLayers                         ! maximum number of layers
+     integer(i4b)                       :: maxSoilLayers                     ! maximum number of soil layers
      integer(i4b)                       :: maxGlaciers,maxWetlands           ! maximum number of glaciers and wetlands, could be different for different GRUs
      integer(i4b)                       :: maxGrid,maxGridX,maxGridY         ! maximum grids and grid dimensions, could be different for different GRUs
      integer(i4b)                       :: ixProgress                        ! define frequency to write progress
@@ -123,7 +113,6 @@ module summabmi
      integer(i4b)                       :: nHRUrun                           ! number of HRUs in the run domain
      integer(i4b)                       :: nGRUrun                           ! number of GRUs in the run domain
      integer(i4b)                       :: maxDOM                            ! maximum number of domains (every HRU may have multiple) in the run domain
-     integer(i4b)                       :: urbanVegCategory                  ! vegetation category for urban areas
 #ifndef NGEN_FORCING_ACTIVE
      integer(i4b)                       :: nHRUfile                          ! number of HRUs in the forcing file
      type(file_info), allocatable       :: forcFileInfo(:)                   ! file info for model forcing data
@@ -133,12 +122,9 @@ module summabmi
      integer(i4b),dimension(maxvarFreq) :: statCounter, outputTimeStep       ! time counter for stats and time step in output files
      logical(lgt),dimension(maxvarFreq) :: resetStats, finalizeStats         ! flags to reset and finalize statistics
      type(var_i)                        :: oldTime                           ! time for the previous model time step
-     real(rkind)                        :: elapsedInit                       ! elapsed time for the initialization
-     real(rkind)                        :: elapsedSetup                      ! elapsed time for the parameter setup
-     real(rkind)                        :: elapsedRestart                    ! elapsed time to read restart data
      real(rkind)                        :: elapsedRead                       ! elapsed time for the forcing data read
      real(rkind)                        :: elapsedWrite                      ! elapsed time for the stats/write
-     real(rkind)                        :: elapsedPhysics                    ! elapsed time for the physics
+#endif
   end type summa_model
 
   type, extends (bmi) :: summa_bmi
@@ -211,8 +197,7 @@ module summabmi
   private
   public :: summa_bmi
 #ifdef NGEN_ACTIVE
-  ! Keep the C registration symbol visible to external interfaces.
-  public :: register_bmi
+  public :: register_bmi, unregister_bmi
 #endif
 
   ! *****************************************************************************
@@ -231,10 +216,36 @@ module summabmi
   integer, parameter :: output_item_count = 17
   character (len=BMI_MAX_VAR_NAME), target,dimension(input_item_count)  :: input_items
   character (len=BMI_MAX_VAR_NAME), target,dimension(output_item_count) :: output_items
-  ! Buffers behind summa_get_ptr_int/float.  The BMI contract is that the returned pointer
-  ! stays valid after the call, so these cannot be the callers' own automatic arrays.
-  real,    target, allocatable :: ptr_buffer(:)
-  integer, target              :: iptr_buffer
+  data input_items(1) /'atmosphere_water__precipitation_mass_flux'/
+  data input_items(2) /'land_surface_air__temperature'/
+  data input_items(3) /'atmosphere_air_water~vapor__relative_saturation'/
+#ifdef NGEN_ACTIVE
+  data input_items(4) /'land_surface_wind__x_component_of_velocity'/
+  data input_items(8) /'land_surface_wind__y_component_of_velocity'/
+#else
+  data input_items(4) /'land_surface_wind__speed'/
+#endif
+  data input_items(5) /'land_surface_radiation~incoming~shortwave__energy_flux'/
+  data input_items(6) /'land_surface_radiation~incoming~longwave__energy_flux'/
+  data input_items(7) /'land_surface_air__pressure'/
+  data output_items(1) /'land_surface_water__runoff_volume_flux'/
+  data output_items(2) /'land_surface_water__evaporation_mass_flux'/
+  data output_items(3) /'land_vegetation_water__evaporation_mass_flux'/
+  data output_items(4) /'land_vegetation_water__transpiration_mass_flux'/
+  data output_items(5) /'snowpack__sublimation_mass_flux'/
+  data output_items(6) /'land_vegetation_water__sublimation_mass_flux'/
+  data output_items(7) /'snowpack_mass'/
+  data output_items(8) /'soil_water__mass'/
+  data output_items(9) /'land_vegetation_water__mass'/
+  data output_items(10) /'land_surface_radiation~net~total__energy_flux'/
+  data output_items(11) /'land_atmosphere_heat~net~latent__energy_flux'/
+  data output_items(12) /'land_atmosphere_heat~net~sensible__energy_flux'/
+  data output_items(13) /'atmosphere_energy~net~total__energy_flux'/
+  data output_items(14) /'land_vegetation_energy~net~total__energy_flux'/
+  data output_items(15) /'land_surface_energy~net~total__energy_flux'/
+  data output_items(16) /'land_surface_water__baseflow_volume_flux'/
+  data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/
+  integer :: live_models = 0  ! snow lookup targets are shared until the last handle exits
   ! ---------------------------------------------------------------------------------------
   contains
 
@@ -242,11 +253,12 @@ module summabmi
    ! * model setup/initialization
    ! *****************************************************************************
    function summa_bmi_initialize(this, config_file) result (bmi_status)
+     use summaFileManager, only: resetFileManagerDefaults
      class (summa_bmi), intent(out) :: this
      character (len=*), intent(in) :: config_file
      ! error control
-     integer(i4b)                       :: err=0                      ! error code
-     character(len=1024)                :: message=''                 ! error message
+     integer(i4b)                       :: err                        ! error code
+     character(len=1024)                :: message                    ! error message
      character(len=1024)                :: file_manager
      character(len=16)                  :: restart_print_freq
      integer(i4b)                       :: attrib_file_HRU_order
@@ -258,8 +270,8 @@ module summabmi
      ! namelist definition
      namelist /parameters/ file_manager, attrib_file_HRU_order, restart_print_freq
 
+     bmi_status = BMI_FAILURE
      ! initialize global variables
-     this%model%timeStep = 0
      fileout = ''
      output_fileSuffix = ''
 #ifndef NGEN_FORCING_ACTIVE
@@ -274,7 +286,7 @@ module summabmi
 
      ! allocate space for the master summa structure
      allocate(this%model%summa1_struc(n), stat=err)
-     if(err/=0) call stop_program(1, 'problem allocating master summa structure')
+     if(err/=0) return
 
      ! if using the BMI interface, there is an argument pointing to the file manager file
      !  then make sure summaFileManagerFile is set before executing initialization
@@ -282,7 +294,10 @@ module summabmi
 #ifdef NGEN_ACTIVE
        ! with NGEN the argument gives the file manager file as an input parameter in a namelist
        open (action='read', file=config_file, iostat=rc, newunit=fu)
+       if (rc /= 0) return
        read (nml=parameters, iostat=rc, unit=fu)
+       close(fu)
+       if (rc /= 0) return
        config%control_file = trim(file_manager)
        startGRU = attrib_file_HRU_order
        ixRestart_str = trim(restart_print_freq)
@@ -307,8 +322,12 @@ module summabmi
      ! NOTE: BMI has no command line and no TOML file of its own; the control file comes
      !       from the host, set above. getCommandArguments still runs, but it skips parsing
      !       under NextGen and only applies the NextGen run settings.
+     call resetFileManagerDefaults()
      call summa_initialize(config, this%model%summa1_struc(n), err, message)
-     call handle_err(err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
 
      ! initialize parameter data structures (e.g. vegetation and soil parameters)
      ! NOTE: BMI has no command line, so there are no parameter overrides to apply.
@@ -316,51 +335,41 @@ module summabmi
      allocate(param_name(0))
      allocate(param_value(0))
      call summa_paramSetup(this%model%summa1_struc(n), param_name, param_value, err=err, message=message)
-     call handle_err(err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
      deallocate(param_name)
      deallocate(param_value)
 
      ! read restart data and reset the model state
      call summa_readRestart(this%model%summa1_struc(n), err, message)
-     call handle_err(err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
 
-     ! get global variables that are constants throughout the model simulation
-     this%model%gru_struc = gru_struc
-     this%model%index_map = index_map
-     this%model%model_decisions = model_decisions
+     allocate(this%model%ptr_buffer(this%model%summa1_struc(n)%nHRU_local), this%model%iptr_buffer(1))
+     live_models = live_models + 1
+     this%model%numtim = numtim
+     ! Capture the completed GRU mapping, including the restart layer counts.
+     this%model%summa1_struc(n)%gru_struc = gru_struc
+     this%model%timeStep = 1
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
      this%model%output_fileSuffix = output_fileSuffix
      this%model%maxLayers = maxLayers
-     this%model%maxSnowLayers = maxSnowLayers
-     this%model%maxLakeLayers = maxLakeLayers
-     this%model%maxGlceLayers = maxGlceLayers
      this%model%maxSoilLayers = maxSoilLayers
      this%model%maxGlaciers = maxGlaciers
      this%model%maxWetlands = maxWetlands
      this%model%maxGrid = maxGrid
      this%model%maxGridX = maxGridX
      this%model%maxGridY = maxGridY
-     this%model%urbanVegCategory = urbanVegCategory
      this%model%ixProgress = ixProgress
      this%model%ixRestart = ixRestart
      this%model%newOutputFile = newOutputFile
-#ifndef NGEN_FORCING_ACTIVE
-     this%model%forcFileInfo = forcFileInfo
-     this%model%nHRUfile = nHRUfile
-     this%model%iFile = iFile
-     this%model%forcingStep = forcingStep
-     this%model%forcNcid = forcNcid
-#endif
-     ! update global variables in the model structure that change during the model simulation
-     this%model%timeStep = 1
-     this%model%oldTime = oldTime
      this%model%outFreq = outFreq
-     this%model%ncid = ncid
-     this%model%elapsedInit = elapsedInit
-     this%model%elapsedSetup = elapsedSetup
-     this%model%elapsedRestart = elapsedRestart
-     this%model%elapsedRead = elapsedRead
-     this%model%elapsedWrite = elapsedWrite
-     this%model%elapsedPhysics = elapsedPhysics
+     call save_native_io(this%model)
+#endif
      bmi_status = BMI_SUCCESS
    end function summa_bmi_initialize
 
@@ -368,103 +377,131 @@ module summabmi
    ! * advance model by one time step.
    ! *****************************************************************************
    function summa_update(this) result (bmi_status)
+     use read_force_module, only: createForcingTimeData, setForcingCalendar
+     use globalData, only: nativeFracJulDay => fracJulDay, nativeYearLength => yearLength
+     use globalData, only: print_step_freq
+     use multiconst, only: secprday
      class (summa_bmi), intent(inout) :: this
-     ! error control
-     integer(i4b)                       :: err=0                      ! error code
-     character(len=1024)                :: message=''                 ! error message
+     integer(i4b) :: err, yearLength
+     character(len=1024) :: message
      integer :: bmi_status
+     real(rkind) :: currentJulDay, fracJulDay
 
-     ! get global variables that are constants throughout the model simulation
-     gru_struc = this%model%gru_struc
-     index_map = this%model%index_map
-     model_decisions = this%model%model_decisions
-     output_fileSuffix = this%model%output_fileSuffix
-     newOutputFile = this%model%newOutputFile
-     outFreq = this%model%outFreq
-     maxLayers = this%model%maxLayers
-     maxSnowLayers = this%model%maxSnowLayers
-     maxLakeLayers = this%model%maxLakeLayers
-     maxGlceLayers = this%model%maxGlceLayers
-     maxSoilLayers = this%model%maxSoilLayers
-     maxGlaciers = this%model%maxGlaciers
-     maxWetlands = this%model%maxWetlands
-     maxGrid = this%model%maxGrid
-     maxGridX = this%model%maxGridX
-     maxGridY = this%model%maxGridY
-     nHRUrun = this%model%nHRUrun
-     nGRUrun = this%model%nGRUrun
-     maxDOM = this%model%maxDOM
-     urbanVegCategory = this%model%urbanVegCategory
-     ixProgress = this%model%ixProgress
-     ixRestart = this%model%ixRestart
-#ifndef NGEN_FORCING_ACTIVE
-     forcFileInfo = this%model%forcFileInfo
-     nHRUfile = this%model%nHRUfile
-     iFile = this%model%iFile
-     forcingStep = this%model%forcingStep
-     forcNcid = this%model%forcNcid
+     bmi_status = BMI_FAILURE
+     associate(model => this%model%summa1_struc(n))
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
+     call restore_native_io(this%model)
 #endif
-     ! initialize global variables that change during the model simulation
-     fileout = this%model%fileout
-     ncid = this%model%ncid
-     statCounter = this%model%statCounter
-     outputTimeStep = this%model%outputTimeStep
-     resetStats = this%model%resetStats
-     finalizeStats = this%model%finalizeStats
-     oldTime = this%model%oldTime
-     elapsedRead = this%model%elapsedRead
-     elapsedWrite = this%model%elapsedWrite
-     elapsedPhysics = this%model%elapsedPhysics
 
-     ! read model forcing data
-     call summa_readForcing(this%model%timeStep, this%model%summa1_struc(n), err, message)
-     call handle_err(err, message)
-     if(.not.ngen_active)then
-       if (mod(this%model%timeStep, print_step_freq) == 0)then
-         print *, 'step ---> ', this%model%timeStep
-       endif
-     endif
-     ! run the summa physics for one time step
-     call summa_runPhysics(this%model%timeStep, this%model%summa1_struc(n), err, message)
-     call handle_err(err, message)
-
-     ! write the model output
-     if(.not.ngen_output_active)then
-       call summa_writeOutputFiles(this%model%timeStep, this%model%summa1_struc(n), err, message)
-       call handle_err(err, message)
-#ifndef NGEN_FORCING_ACTIVE
-     else
-       ! forcingStep is the time-record index in the native forcing file.
-       ! summa_writeOutputFiles normally advances it after each model step.
-       ! With framework-managed output, that call is skipped, so we advance here instead.
-       forcingStep = forcingStep + 1
+#ifdef NGEN_FORCING_ACTIVE
+     currentJulDay = model%physics%dJulianStart + (this%model%timeStep - 1) * model%data_step / secprday
+     call createForcingTimeData(currentJulDay, model%timeStruct%var, err, message)
+     if(err==0) call setForcingCalendar(model%timeStruct%var, model%forcStruct, &
+                         model%physics%refJulDay, fracJulDay, yearLength, err, message)
+#else
+     call summa_readForcing(this%model%timeStep, model, err, message)
+     fracJulDay = nativeFracJulDay
+     yearLength = nativeYearLength
 #endif
+#ifndef NGEN_ACTIVE
+     if(mod(this%model%timeStep, print_step_freq)==0) print *, 'step ---> ', this%model%timeStep
+#endif
+     if(err==0) call summa_runPhysics(this%model%timeStep, model, model%gru_struc, &
+                         fracJulDay, yearLength, this%model%elapsedPhysics, &
+                         this%model%elapsedUpdateArea, err, message)
+#ifndef NGEN_OUTPUT_ACTIVE
+     if(err==0)then
+       nativeFracJulDay = fracJulDay
+       nativeYearLength = yearLength
+       gru_struc = model%gru_struc
+       call summa_writeOutputFiles(this%model%timeStep, model, err, message)
      endif
-
-     ! update global variables that change during the model simulation
+#elif !defined(NGEN_FORCING_ACTIVE)
+     if(err==0) forcingStep = forcingStep + 1
+#endif
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
+     call save_native_io(this%model)
+#endif
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
      this%model%timeStep = this%model%timeStep + 1
-     this%model%fileout = fileout
-     this%model%ncid = ncid
-     this%model%nHRUrun = nHRUrun
-     this%model%nGRUrun = nGRUrun
-     this%model%maxDOM = maxDOM
-#ifndef NGEN_FORCING_ACTIVE
-     this%model%nHRUfile = nHRUfile
-     this%model%iFile = iFile
-     this%model%forcingStep = forcingStep
-     this%model%forcNcid = forcNcid
-     this%model%forcFileInfo = forcFileInfo
-#endif
-     this%model%statCounter = statCounter
-     this%model%outputTimeStep = outputTimeStep
-     this%model%resetStats = resetStats
-     this%model%finalizeStats = finalizeStats
-     this%model%oldTime = oldTime
-     this%model%elapsedRead = elapsedRead
-     this%model%elapsedWrite = elapsedWrite
-     this%model%elapsedPhysics = elapsedPhysics
+     end associate
      bmi_status = BMI_SUCCESS
    end function summa_update
+
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
+   ! Native forcing and output use module state between calls to the file drivers.
+   subroutine restore_native_io(handle)
+     type(summa_model), intent(in) :: handle
+
+     gru_struc = handle%summa1_struc(n)%gru_struc
+     model_decisions = handle%summa1_struc(n)%physics%decisions
+     output_fileSuffix = handle%output_fileSuffix
+     newOutputFile = handle%newOutputFile
+     outFreq = handle%outFreq
+     maxLayers = handle%maxLayers
+     maxSnowLayers = handle%summa1_struc(n)%physics%maxSnowLayers
+     maxLakeLayers = handle%summa1_struc(n)%physics%maxLakeLayers
+     maxGlceLayers = handle%summa1_struc(n)%physics%maxGlceLayers
+     maxSoilLayers = handle%maxSoilLayers
+     maxGlaciers = handle%maxGlaciers
+     maxWetlands = handle%maxWetlands
+     maxGrid = handle%maxGrid
+     maxGridX = handle%maxGridX
+     maxGridY = handle%maxGridY
+     nHRUrun = handle%nHRUrun
+     nGRUrun = handle%nGRUrun
+     maxDOM = handle%maxDOM
+     ixProgress = handle%ixProgress
+     ixRestart = handle%ixRestart
+#ifndef NGEN_FORCING_ACTIVE
+     forcFileInfo = handle%forcFileInfo
+     nHRUfile = handle%nHRUfile
+     iFile = handle%iFile
+     forcingStep = handle%forcingStep
+     forcNcid = handle%forcNcid
+#endif
+     fileout = handle%fileout
+     ncid = handle%ncid
+     statCounter = handle%statCounter
+     outputTimeStep = handle%outputTimeStep
+     resetStats = handle%resetStats
+     finalizeStats = handle%finalizeStats
+     oldTime = handle%oldTime
+     elapsedRead = handle%elapsedRead
+     elapsedWrite = handle%elapsedWrite
+     dJulianStart = handle%summa1_struc(n)%physics%dJulianStart
+     refJulDay = handle%summa1_struc(n)%physics%refJulDay
+     data_step = handle%summa1_struc(n)%data_step
+     numtim = handle%numtim
+   end subroutine restore_native_io
+
+   subroutine save_native_io(handle)
+     type(summa_model), intent(inout) :: handle
+
+     handle%fileout = fileout
+     handle%ncid = ncid
+     handle%nHRUrun = nHRUrun
+     handle%nGRUrun = nGRUrun
+     handle%maxDOM = maxDOM
+#ifndef NGEN_FORCING_ACTIVE
+     handle%nHRUfile = nHRUfile
+     handle%iFile = iFile
+     handle%forcingStep = forcingStep
+     handle%forcNcid = forcNcid
+     handle%forcFileInfo = forcFileInfo
+#endif
+     handle%statCounter = statCounter
+     handle%outputTimeStep = outputTimeStep
+     handle%resetStats = resetStats
+     handle%finalizeStats = finalizeStats
+     handle%oldTime = oldTime
+     handle%elapsedRead = elapsedRead
+     handle%elapsedWrite = elapsedWrite
+   end subroutine save_native_io
+#endif
 
    ! ****************************************************************************
    ! * advance the model until the given time
@@ -480,33 +517,41 @@ module summabmi
        bmi_status = BMI_FAILURE
        return
      end if
-     n_steps = nint( (time - current)/data_step ) ! model can only do a full data_step
+     n_steps = nint( (time - current)/this%model%summa1_struc(n)%data_step ) ! model can only do a full data_step
      do i = 1, n_steps
-       istat = this%update()
+       bmi_status = this%update()
+       if(bmi_status /= BMI_SUCCESS) return
      end do
      bmi_status = BMI_SUCCESS
    end function summa_update_until
 
    ! *****************************************************************************
-   ! * successful end (NOTE, NGEN does not call finalize)
+   ! * release a BMI instance
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
+     use convertEnthalpyTemp_module, only: T2H_lookup_reset
+     use netcdf, only: nf90_close
      class (summa_bmi), intent(inout) :: this
-     integer :: bmi_status
+     integer :: bmi_status, i, err
 
-     ! get global variables that change during the model simulation
-     ncid = this%model%ncid
-     elapsedInit = this%model%elapsedInit
-     elapsedSetup = this%model%elapsedSetup
-     elapsedRestart = this%model%elapsedRestart
-     elapsedRead = this%model%elapsedRead
-     elapsedWrite = this%model%elapsedWrite
-     elapsedPhysics = this%model%elapsedPhysics
-
-     ! halt=.false. so this returns. A BMI finalize must hand control back to the host 
-     call stop_program(0, 'finished simulation successfully.', halt=.false.)
-     ! to prevent exiting before HDF5 has closed
-     call sleep(2)
+     if(this%model%timeStep > 0)then
+#ifndef NGEN_OUTPUT_ACTIVE
+       do i=1,size(this%model%ncid)
+         if(this%model%ncid(i)/=integerMissing) err = nf90_close(this%model%ncid(i))
+       enddo
+#endif
+#ifndef NGEN_FORCING_ACTIVE
+       if(this%model%forcNcid/=integerMissing) err = nf90_close(this%model%forcNcid)
+#endif
+     endif
+     if(allocated(this%model%summa1_struc)) deallocate(this%model%summa1_struc)
+     !$omp critical(summa_bmi_finalize)
+     if(this%model%timeStep > 0) live_models = live_models - 1
+     if(live_models == 0) call T2H_lookup_reset()
+     !$omp end critical(summa_bmi_finalize)
+     this%model%timeStep = 0
+     if(associated(this%model%ptr_buffer)) deallocate(this%model%ptr_buffer)
+     if(associated(this%model%iptr_buffer)) deallocate(this%model%iptr_buffer)
      bmi_status = BMI_SUCCESS
    end function summa_finalize
 
@@ -553,18 +598,6 @@ module summabmi
      character (*), pointer, intent(out) :: names(:)
      integer :: bmi_status
 
-     input_items(1) = 'atmosphere_water__precipitation_mass_flux'
-     input_items(2) = 'land_surface_air__temperature'
-     input_items(3) = 'atmosphere_air_water~vapor__relative_saturation'
-#ifdef NGEN_ACTIVE
-     input_items(4) = 'land_surface_wind__x_component_of_velocity'
-     input_items(8) = 'land_surface_wind__y_component_of_velocity'
-#else
-     input_items(4) = 'land_surface_wind__speed'
-#endif
-     input_items(5) = 'land_surface_radiation~incoming~shortwave__energy_flux'
-     input_items(6) = 'land_surface_radiation~incoming~longwave__energy_flux'
-     input_items(7) = 'land_surface_air__pressure'
      names => input_items
      bmi_status = BMI_SUCCESS
    end function summa_input_var_names
@@ -575,23 +608,6 @@ module summabmi
      character (*), pointer, intent(out) :: names(:)
      integer :: bmi_status, i
 
-     output_items(1) = 'land_surface_water__runoff_volume_flux'
-     output_items(2) = 'land_surface_water__evaporation_mass_flux'
-     output_items(3) = 'land_vegetation_water__evaporation_mass_flux'
-     output_items(4) = 'land_vegetation_water__transpiration_mass_flux'
-     output_items(5) = 'snowpack__sublimation_mass_flux'
-     output_items(6) = 'land_vegetation_water__sublimation_mass_flux'
-     output_items(7) = 'snowpack_mass'
-     output_items(8) = 'soil_water__mass'
-     output_items(9) = 'land_vegetation_water__mass'
-     output_items(10)= 'land_surface_radiation~net~total__energy_flux'
-     output_items(11)= 'land_atmosphere_heat~net~latent__energy_flux'   !(incoming to the *atmosphere*, since atmosphere is last)
-     output_items(12)= 'land_atmosphere_heat~net~sensible__energy_flux' !(incoming to the *atmosphere*, since atmosphere is last)
-     output_items(13)= 'atmosphere_energy~net~total__energy_flux'
-     output_items(14)= 'land_vegetation_energy~net~total__energy_flux'
-     output_items(15)= 'land_surface_energy~net~total__energy_flux'
-     output_items(16)= 'land_surface_water__baseflow_volume_flux'
-     output_items(17)= 'land_surface_water__runoff_volume_flux_mh'   !(runoff in m h-1, the main output ngen and t-route expect)
      names => output_items
      bmi_status = BMI_SUCCESS
    end function summa_output_var_names
@@ -612,7 +628,7 @@ module summabmi
      double precision, intent(out) :: time
      integer :: bmi_status
 
-     time = real(numtim,dp)*data_step ! unit seconds
+     time = real(this%model%numtim,dp)*this%model%summa1_struc(n)%data_step ! unit seconds
      bmi_status = BMI_SUCCESS
    end function summa_end_time
 
@@ -625,7 +641,7 @@ module summabmi
      if(this%model%timeStep==0)then
        time = 0.0 ! unit seconds
      else
-       time = (data_step*real(this%model%timeStep-1,dp)) ! unit seconds
+       time = this%model%summa1_struc(n)%data_step*real(this%model%timeStep-1,dp) ! unit seconds
      end if
      bmi_status = BMI_SUCCESS
    end function summa_current_time
@@ -636,7 +652,7 @@ module summabmi
      double precision, intent(out) :: time_step
      integer :: bmi_status
 
-     time_step = data_step  ! unit seconds
+     time_step = this%model%summa1_struc(n)%data_step  ! unit seconds
      bmi_status = BMI_SUCCESS
    end function summa_time_step
 
@@ -721,7 +737,7 @@ module summabmi
 
      select case(grid)
      case(0)
-       size = sum(gru_struc(:)%hruCount)
+       size = this%model%summa1_struc(n)%nHRU_local
        bmi_status = BMI_SUCCESS
      case default
        size = -1
@@ -769,8 +785,8 @@ module summabmi
       select case(grid)
       case default
         do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
-          do jHRU = 1, gru_struc(iGRU)%hruCount
-            x((iGRU-1) * gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%longitude)
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            x((iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%longitude)
           end do
         end do
         bmi_status = BMI_SUCCESS
@@ -790,8 +806,8 @@ module summabmi
       select case(grid)
       case default
         do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
-          do jHRU = 1, gru_struc(iGRU)%hruCount
-            y((iGRU-1) * gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%latitude)
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            y((iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%latitude)
           end do
         end do
         bmi_status = BMI_SUCCESS
@@ -811,8 +827,8 @@ module summabmi
       select case(grid)
       case default
         do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
-          do jHRU = 1, gru_struc(iGRU)%hruCount
-            z((iGRU-1) * gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%elevation)
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            z((iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU) = attrStruct%gru(iGRU)%hru(jHRU)%var(iLookATTR%elevation)
           end do
         end do
         bmi_status = BMI_SUCCESS
@@ -829,7 +845,7 @@ module summabmi
 
      select case(grid)
      case default
-       count = sum(gru_struc(:)%hruCount)
+       count = this%model%summa1_struc(n)%nHRU_local
        bmi_status = BMI_SUCCESS
      end select
    end function summa_grid_node_count
@@ -982,16 +998,12 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      integer, intent(out) :: size
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
-     integer ,target :: itarget_arr
      integer :: bmi_status
 
-     call get_basin_field(this, name, target_arr, itarget_arr) ! See near bottom of file
-     ! use the real or integer target
-     if(name(1:5)=='model')then ! not currently used, left in for future integer type needs
-       size = sizeof(itarget_arr) ! 'sizeof' in gcc & ifort
+     if(name(1:5)=='model')then
+       size = storage_size(0) / 8
      else
-       size = sizeof(target_arr(1)) ! 'sizeof' in gcc & ifort
+       size = storage_size(0.0) / 8
      endif
      bmi_status = BMI_SUCCESS
    end function summa_var_itemsize
@@ -1035,7 +1047,7 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      integer, intent(inout) :: dest(:)
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer ,target :: itarget_arr
      integer :: bmi_status
 
@@ -1053,7 +1065,7 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      real, intent(inout) :: dest(:)
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer ,target :: itarget_arr
      integer :: bmi_status
 
@@ -1086,17 +1098,11 @@ module summabmi
      character (len=*), intent(in) :: name
      integer, pointer, intent(inout) :: dest_ptr(:)
      integer :: bmi_status
-     real    :: target_arr(sum(gru_struc(:)%hruCount))
-     type (c_ptr) :: src
+     real    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
 
-     select case(name)
-     case default
-       call get_basin_field(this, name, target_arr, iptr_buffer) ! See near bottom of file
-       ! use the integer target, which is a scalar (the 'model*' fields are not per-HRU)
-       src = c_loc(iptr_buffer)
-       call c_f_pointer(src, dest_ptr, [1])
-       bmi_status = BMI_SUCCESS
-     end select
+     call get_basin_field(this, name, target_arr, this%model%iptr_buffer(1))
+     dest_ptr => this%model%iptr_buffer
+     bmi_status = BMI_SUCCESS
    end function summa_get_ptr_int
 
    ! Get a reference to a real-valued variable, flattened
@@ -1104,20 +1110,11 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      real, pointer, intent(inout) :: dest_ptr(:)
-     integer :: bmi_status, n_elements
-     integer :: itarget_arr
-     type (c_ptr) :: src
+     integer :: bmi_status, itarget_arr
 
-     select case(name)
-     case default
-       n_elements = sum(gru_struc(:)%hruCount)
-       if (.not. allocated(ptr_buffer)) allocate(ptr_buffer(n_elements))
-       call get_basin_field(this, name, ptr_buffer, itarget_arr) ! See near bottom of file
-       ! use the real target
-       src = c_loc(ptr_buffer(1))
-       call c_f_pointer(src, dest_ptr, [n_elements])
-       bmi_status = BMI_SUCCESS
-     end select
+     call get_basin_field(this, name, this%model%ptr_buffer, itarget_arr)
+     dest_ptr => this%model%ptr_buffer
+     bmi_status = BMI_SUCCESS
    end function summa_get_ptr_float
 
    ! Get a reference to an double-valued variable, flattened
@@ -1141,7 +1138,7 @@ module summabmi
      integer, intent(inout) :: dest(:)
      integer, intent(in) :: inds(:)
      integer :: bmi_status, i, n_elements
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer ,target :: itarget_arr
      type (c_ptr) src
      integer, pointer :: src_flattened(:)
@@ -1167,7 +1164,7 @@ module summabmi
      real, intent(inout) :: dest(:)
      integer, intent(in) :: inds(:)
      integer :: bmi_status, i, n_elements
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer ,target :: itarget_arr
      type (c_ptr) src
      real, pointer :: src_flattened(:)
@@ -1207,7 +1204,7 @@ module summabmi
      class (summa_bmi), intent(inout) :: this
      character (len=*), intent(in) :: name
      integer, intent(in) :: src(:)
-     real :: rsrc(sum(gru_struc(:)%hruCount))
+     real :: rsrc(this%model%summa1_struc(n)%nHRU_local)
      integer :: bmi_status
 
      select case(name)
@@ -1322,6 +1319,19 @@ module summabmi
        bmi_status = BMI_SUCCESS
      endif
    end function register_bmi
+
+   ! Release a registration when initialization did not complete.
+   function unregister_bmi(this) result(bmi_status) bind(C, name="unregister_bmi")
+     use, intrinsic :: iso_c_binding, only: c_int, c_null_ptr, c_associated
+     use iso_c_bmif_2_0, only: finalize
+     type(c_ptr) :: this
+     integer(c_int) :: bmi_status
+
+     bmi_status = BMI_SUCCESS
+     if(.not.c_associated(this)) return
+     bmi_status = finalize(this)
+     this = c_null_ptr
+   end function unregister_bmi
 #endif
 
    ! non-BMI helper function to assign input fields
@@ -1329,7 +1339,7 @@ module summabmi
      implicit none
      class (summa_bmi), intent(inout) :: this
      character (len=*), intent(in) :: name
-     real, intent(in)    :: src_arr(sum(gru_struc(:)%hruCount))
+     real, intent(in)    :: src_arr(this%model%summa1_struc(n)%nHRU_local)
      integer, intent(in) :: isrc_arr
      integer ::  iGRU, jHRU, i, iDOM
 
@@ -1346,8 +1356,8 @@ module summabmi
         end select
       else
         do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
-          do jHRU = 1, gru_struc(iGRU)%hruCount
-            i = (iGRU-1) * gru_struc(iGRU)%hruCount + jHRU
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            i = (iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU
             select case (name)
             ! input is same for all domains (for now)
             case('atmosphere_water__precipitation_mass_flux')
@@ -1357,11 +1367,11 @@ module summabmi
             case('atmosphere_air_water~vapor__relative_saturation')
               forcStruct%gru(iGRU)%hru(jHRU)%var(iLookFORCE%spechum) = src_arr(i)
             case('land_surface_wind__x_component_of_velocity')
-              do iDOM = 1, gru_struc(iGRU)%hruInfo(jHRU)%domCount ! same for all domains for now
+              do iDOM = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruInfo(jHRU)%domCount ! same for all domains for now
                 diagStruct%gru(iGRU)%hru(jHRU)%dom(iDOM)%var(iLookDIAG%windspd_x)%dat(1) = src_arr(i)
               end do
             case('land_surface_wind__y_component_of_velocity')
-              do iDOM = 1, gru_struc(iGRU)%hruInfo(jHRU)%domCount ! same for all domains for now
+              do iDOM = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruInfo(jHRU)%domCount ! same for all domains for now
                 diagStruct%gru(iGRU)%hru(jHRU)%dom(iDOM)%var(iLookDIAG%windspd_y)%dat(1) = src_arr(i)
               end do
             case('land_surface_wind__speed')
@@ -1384,7 +1394,7 @@ module summabmi
      implicit none
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
-     real, target, intent(out)    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target, intent(out)    :: target_arr(this%model%summa1_struc(n)%nHRU_local)
      integer, target, intent(out) :: itarget_arr
      integer ::  iGRU, jHRU, i, iDOM
      real :: fracDOM
@@ -1407,10 +1417,10 @@ module summabmi
         end select
       else
         do iGRU = 1, this%model%summa1_struc(n)%nGRU_local
-          do jHRU = 1, gru_struc(iGRU)%hruCount
-            i = (iGRU-1) * gru_struc(iGRU)%hruCount + jHRU
+          do jHRU = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount
+            i = (iGRU-1) * this%model%summa1_struc(n)%gru_struc(iGRU)%hruCount + jHRU
             target_arr(i) = 0._rkind
-            do iDOM = 1, gru_struc(iGRU)%hruInfo(jHRU)%domCount
+            do iDOM = 1, this%model%summa1_struc(n)%gru_struc(iGRU)%hruInfo(jHRU)%domCount
               fracDOM = progStruct%gru(iGRU)%hru(jHRU)%dom(iDOM)%var(iLookPROG%DOMarea)%dat(1)/ bvarStruct%gru(iGRU)%var(iLookBVAR%basin__totalArea)%dat(1)
               select case (name)
               ! input is same for all domains (for now)

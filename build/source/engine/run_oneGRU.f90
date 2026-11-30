@@ -19,6 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module run_oneGRU_module
+USE data_types, only: physics_settings
 
 ! numerical recipes data types
 USE nr_type
@@ -30,7 +31,6 @@ USE multiconst,only: Tfreeze            ! freezing point of pure water (K)
 
 ! constants
 USE globalData,only: yes,no             ! .true. and .false.
-USE globalData,only: data_step          ! length of data step (s)
 
 ! define data types
 USE data_types,only:&
@@ -73,7 +73,6 @@ USE var_lookup,only:iLookINDEX         ! look-up values for model index variable
 USE var_lookup,only:iLookPARAM         ! look-up values for model parameters
 
 ! provide access to model decisions
-USE globalData,only:model_decisions    ! model decision structure
 USE var_lookup,only:iLookDECISIONS     ! look-up values for model decisions
 
 ! access missing values
@@ -106,13 +105,14 @@ contains
 ! ************************************************************************************************
 ! public subroutine run_oneGRU: simulation for a single GRU
 ! ************************************************************************************************
-subroutine run_oneGRU(&
+subroutine run_oneGRU(physics, data_step, &
                       ! model control
                       gruInfo,            & ! intent(inout): HRU information for given GRU (# HRUs, #layers)
                       dt_init,            & ! intent(inout): used to initialize the length of the sub-step for each HRU
                       ixComputeVegFlux,   & ! intent(inout): flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
                       ! data structures (input)
                       timeVec,            & ! intent(in):    model time data
+                      fracJulDay, yearLength, &
                       typeHRU,            & ! intent(in):    local classification of soil veg etc. for each HRU
                       idHRU,              & ! intent(in):    local values of hru and gru IDs
                       attrHRU,            & ! intent(in):    local attributes for each HRU
@@ -143,10 +143,14 @@ subroutine run_oneGRU(&
   ! ----- define dummy variables ------------------------------------------------------------------------------------------
   implicit none
   ! model control
+  type(physics_settings), intent(in) :: physics
+  real(rkind), intent(in) :: data_step
   type(gru2hru_map)       , intent(inout) :: gruInfo              ! HRU information for given GRU (# HRUs, #layers)
   type(hru_dom_d)         , intent(inout) :: dt_init              ! used to initialize the length of the sub-step for each domain
   type(hru_i)             , intent(inout) :: ixComputeVegFlux     ! flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
   ! data structures (input)
+  real(rkind), intent(in) :: fracJulDay
+  integer(i4b), intent(in) :: yearLength
   type(var_i)             , intent(in)    :: timeVec              ! x%var(:)                               -- model time data
   type(hru_int)           , intent(in)    :: typeHRU              ! x%hru(:)%var(:)                        -- local classification of soil veg etc. for each HRU
   type(hru_int8)          , intent(in)    :: idHRU                ! x%hru(:)%var(:)                        -- local values of hru and gru IDs
@@ -230,7 +234,7 @@ subroutine run_oneGRU(&
   ! initialize error control
   err=0; write(message, '(A21,I0,A10,I0,A2)' ) 'run_oneGRU (gru_nc = ',gruInfo%gru_nc,', gruId = ',gruInfo%gru_id,')/'
 
-  if(model_decisions(iLookDECISIONS%spatial_gw)%iDecision == singleBasin)then
+  if(physics%decisions(iLookDECISIONS%spatial_gw)%iDecision == singleBasin)then
     message=trim(message)//'multi_driver/bigBucket groundwater code not transferred from old code base yet'
     err=20; return
   endif
@@ -276,7 +280,7 @@ subroutine run_oneGRU(&
         ! the glacier area is updated on the first of the lowest mass month of the year (October in the Northern Hemisphere,
         !  April in the Southern, January at low latitudes); check once per GRU, from the first glacier domain with area
         if(DOMarea>0._rkind .and. .not.checkedUpdateTime)then
-          call time_updateGlacArea(&
+          call time_updateGlacArea(physics%dJulianStart, data_step, &
                       ! input
                       timeVec%var(iLookTIME%iyyy),timeVec%var(iLookTIME%im),timeVec%var(iLookTIME%id), timeVec%var(iLookTIME%ih),timeVec%var(iLookTIME%imin), & ! intent(in): current model time
                       attrHRU%hru(iHRU)%var(iLookATTR%latitude),        & ! intent(in): latitude of HRU (degrees)
@@ -387,7 +391,7 @@ subroutine run_oneGRU(&
 
     ! ----- run the model --------------------------------------------------------------------------------------------------
     computeVegFluxFlag = (ixComputeVegFlux%hru(iHRU) == yes)
-    call run_oneHRU(&
+    call run_oneHRU(physics, &
                    ! model control
                    gruInfo%hruInfo(iHRU)%hru_nc,   & ! intent(in):    hru count Id
                    gruInfo%hruInfo(iHRU)%hru_id,   & ! intent(in):    hruId
@@ -396,6 +400,7 @@ subroutine run_oneGRU(&
                    gruInfo%hruInfo(iHRU)%domCount, & ! intent(in):    total number of domains
                    gruInfo%hruInfo(iHRU)%domInfo,  & ! intent(inout): domain type and layer information
                    ! data structures (input)
+                   fracJulDay, yearLength,         &
                    typeHRU%hru(iHRU),              & ! intent(in):    local classification of soil veg etc. for each HRU
                    attrHRU%hru(iHRU),              & ! intent(in):    local attributes for each HRU
                    lookupHRU%hru(iHRU),            & ! intent(in):    local lookup tables for each HRU
@@ -448,8 +453,8 @@ subroutine run_oneGRU(&
           bvar(iLookBVAR%basin__SurfaceRunoff)%dat(1) = bvar(iLookBVAR%basin__SurfaceRunoff)%dat(1) + flux(iLookFLUX%scalarSurfaceRunoff)%dat(1)*fracDOM
           bvar(iLookBVAR%basin__SoilDrainage)%dat(1)  = bvar(iLookBVAR%basin__SoilDrainage)%dat(1)  + flux(iLookFLUX%scalarSoilDrainage)%dat(1) *fracDOM
           ! aquifer fluxes, only if the aquifer is computed for each HRU (singleBasin is computed later; glaciers have no groundwater)
-          if(model_decisions(iLookDECISIONS%spatial_gw)%iDecision == localColumn .and. &
-             model_decisions(iLookDECISIONS%groundwatr)%iDecision == bigBucket)then
+          if(physics%decisions(iLookDECISIONS%spatial_gw)%iDecision == localColumn .and. &
+             physics%decisions(iLookDECISIONS%groundwatr)%iDecision == bigBucket)then
             bvar(iLookBVAR%basin__AquiferRecharge)%dat(1)  = bvar(iLookBVAR%basin__AquiferRecharge)%dat(1)  + flux(iLookFLUX%scalarAquiferRecharge)%dat(1) *fracDOM
             bvar(iLookBVAR%basin__AquiferTranspire)%dat(1) = bvar(iLookBVAR%basin__AquiferTranspire)%dat(1) + flux(iLookFLUX%scalarAquiferTranspire)%dat(1)*fracDOM
             bvar(iLookBVAR%basin__AquiferBaseflow)%dat(1)  = bvar(iLookBVAR%basin__AquiferBaseflow)%dat(1)  + flux(iLookFLUX%scalarAquiferBaseflow)%dat(1) *fracDOM
@@ -536,7 +541,7 @@ subroutine run_oneGRU(&
 
   ! ----- basin runoff and routing ----------------------------------------------------------------------------------------
   ! lapse glacier fluxes to the basin by routing through each glacier
-  call qGlacier(&
+  call qGlacier(data_step, &
                 ! input
                 bparData%var(iLookBPAR%glacStor_kIce),              & ! intent(in):    storage coefficient ice reservoir (hours)
                 bparData%var(iLookBPAR%glacStor_kSnow),             & ! intent(in):    storage coefficient snow reservoir (hours)
@@ -558,14 +563,14 @@ subroutine run_oneGRU(&
   associate(bvar => bvarData%var, totalArea => bvarData%var(iLookBVAR%basin__totalArea)%dat(1))
     ! total runoff: with a deep aquifer the column outflow is zero; without one, either the column outflow
     !  (shallow groundwater) or the soil drainage is zero
-    if(model_decisions(iLookDECISIONS%groundwatr)%iDecision == bigBucket)then
+    if(physics%decisions(iLookDECISIONS%groundwatr)%iDecision == bigBucket)then
       bvar(iLookBVAR%basin__TotalRunoff)%dat(1) = bvar(iLookBVAR%basin__SurfaceRunoff)%dat(1) + bvar(iLookBVAR%basin__ColumnOutflow)%dat(1)/totalArea + bvar(iLookBVAR%basin__AquiferBaseflow)%dat(1)
     else
       bvar(iLookBVAR%basin__TotalRunoff)%dat(1) = bvar(iLookBVAR%basin__SurfaceRunoff)%dat(1) + bvar(iLookBVAR%basin__ColumnOutflow)%dat(1)/totalArea + bvar(iLookBVAR%basin__SoilDrainage)%dat(1)
     endif
     call qOverland(&
                    ! input
-                   model_decisions(iLookDECISIONS%subRouting)%iDecision, & ! intent(in):    index for routing method
+                   physics%decisions(iLookDECISIONS%subRouting)%iDecision, & ! intent(in):    index for routing method
                    bvar(iLookBVAR%basin__TotalRunoff)%dat(1),            & ! intent(in):    total runoff to the channel from all active components (m s-1)
                    bvar(iLookBVAR%routingFractionFuture)%dat,            & ! intent(in):    fraction of runoff in future time steps (m s-1)
                    bvar(iLookBVAR%routingRunoffFuture)%dat,              & ! intent(inout): runoff in future time steps (m s-1)
@@ -632,7 +637,7 @@ subroutine run_oneGRU(&
           if(domInfo%dom_type/=glacCln1 .and. domInfo%dom_type/=glacCln2 .and. domInfo%dom_type/=glacDbr) cycle
           iglacDOM = iglacDOM + 1
           newDOM(iHRU,iDOM) = (progHRU%hru(iHRU)%dom(iDOM)%var(iLookPROG%DOMarea)%dat(1) <= 0._rkind)
-          call updateGlacDomain(&
+          call updateGlacDomain(physics%decisions, &
                       ! input
                       iglacDOM,                                  & ! intent(inout): glacier domain index
                       glac_elev,                                 & ! intent(in):    elevation of each glacier domain (m) per HRU
@@ -647,7 +652,7 @@ subroutine run_oneGRU(&
                       domInfo%nLake,                             & ! intent(in):    number of lake layers
                       domInfo%nSoil,                             & ! intent(in):    number of soil layers
                       domInfo%nGlce,                             & ! intent(in):    number of glacier ice layers
-                      model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, & ! intent(in):    flag to use the lookup table for soil enthalpy
+                      physics%decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, & ! intent(in):    flag to use the lookup table for soil enthalpy
                       ! data structures
                       mparHRU%hru(iHRU)%dom(iDOM),               & ! intent(in):    model parameters
                       lookupHRU%hru(iHRU)%dom(iDOM),             & ! intent(in):    lookup tables
@@ -683,7 +688,7 @@ subroutine run_oneGRU(&
         if(dnrHRU==0) cycle ! no donor, keep the stored state
         if(gruInfo%hruInfo(iHRU)%domInfo(iDOM)%dom_type==glacDbr .and. dbrHRU>0)then
           call startGlacDomain(&
-                    model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, & ! intent(in):    flag to use the lookup table for soil enthalpy
+                    physics%decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, & ! intent(in):    flag to use the lookup table for soil enthalpy
                     indxHRU%hru(dnrHRU)%dom(dnrDOM),          & ! intent(in):    snow and ice donor model indices
                     progHRU%hru(dnrHRU)%dom(dnrDOM),          & ! intent(in):    snow and ice donor prognostic variables
                     mparHRU%hru(iHRU)%dom(iDOM),              & ! intent(in):    model parameters
@@ -697,7 +702,7 @@ subroutine run_oneGRU(&
                     prog_dbr=progHRU%hru(dbrHRU)%dom(dbrDOM))   ! intent(in):    debris donor prognostic variables
         else
           call startGlacDomain(&
-                    model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, & ! intent(in):    flag to use the lookup table for soil enthalpy
+                    physics%decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, & ! intent(in):    flag to use the lookup table for soil enthalpy
                     indxHRU%hru(dnrHRU)%dom(dnrDOM),          & ! intent(in):    snow and ice donor model indices
                     progHRU%hru(dnrHRU)%dom(dnrDOM),          & ! intent(in):    snow and ice donor prognostic variables
                     mparHRU%hru(iHRU)%dom(iDOM),              & ! intent(in):    model parameters

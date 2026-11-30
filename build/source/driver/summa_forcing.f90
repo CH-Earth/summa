@@ -43,6 +43,7 @@ contains
  USE globalData,only:forcingStep                             ! index of current time step in current forcing file
  USE globalData,only:forcNcid                                ! netcdf id for current netcdf forcing file
  ! timing variables
+ USE globalData,only:tmZoneOffsetFracDay
  USE globalData,only:startRead,endRead                       ! date/time for the start and end of reading forcing data
  USE globalData,only:elapsedRead                             ! elapsed time to read forcing data
  ! model decisions
@@ -85,6 +86,8 @@ contains
                  forcStruct,         & ! intent(out):   forcing data structure (double precision)
                  err, cmessage)        ! intent(out):   error control
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+
+ summa1_struc%physics%tmZoneOffsetFracDay = tmZoneOffsetFracDay
 
  ! identify the end of the data read
  call date_and_time(values=endRead)

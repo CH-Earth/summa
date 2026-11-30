@@ -50,7 +50,7 @@ USE multiconst,only:&
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
-                    var_i,        & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,        & ! data vector (rkind)
                     var_ilength,  & ! data vector with variable length dimension (i4b)
                     var_dlength,  & ! data vector with variable length dimension (rkind)
@@ -173,7 +173,7 @@ subroutine eval8summa(&
   ! input: data structures
   type(model_options),intent(in)  :: model_decisions(:)          ! model decisions
   type(zLookup),      intent(in)  :: lookup_data                 ! lookup tables
-  type(var_i),        intent(in)  :: type_data                   ! type of vegetation and soil
+  type(hru_properties),        intent(in)  :: type_data                   ! type of vegetation and soil
   type(var_dlength),  intent(in)  :: mpar_data                   ! model parameters
   type(var_d),        intent(in)  :: forc_data                   ! model forcing data
   type(var_dlength),  intent(in)  :: bvar_data                   ! model variables for the local basin
@@ -477,7 +477,7 @@ subroutine eval8summa(&
 
     if(updateFluxCp)then
       ! update thermal conductivity and its derivatives
-      call thermConductivity(&
+      call thermConductivity(model_decisions, &
                           ! input: state variables
                           nLayers,               & ! intent(in):    total number of layers
                           scalarSolution,        & ! intent(in):    flag to indicate the scalar solution

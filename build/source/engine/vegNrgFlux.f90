@@ -23,7 +23,7 @@ module vegNrgFlux_module
 ! data types
 USE nr_type
 USE data_types,only:&
-                    var_i,              & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,              & ! data vector (rkind)
                     var_ilength,        & ! data vector with variable length dimension (i4b)
                     var_dlength,        & ! data vector with variable length dimension (rkind)
@@ -141,7 +141,7 @@ subroutine vegNrgFlux(&
   ! input: model control, model state variables, and derivatives
   type(in_type_vegNrgFlux),intent(in)   :: in_vegNrgFlux                ! model control, model state variables, and derivatives
   ! input/output: data structures
-  type(var_i),intent(in)                :: type_data                    ! type of vegetation and soil
+  type(hru_properties),intent(in)       :: type_data                    ! type of vegetation and soil
   type(var_d),intent(in)                :: forc_data                    ! model forcing data
   type(var_dlength),intent(in)          :: mpar_data                    ! model parameters
   type(var_ilength),intent(in)          :: indx_data                    ! state vector geometry

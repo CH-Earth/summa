@@ -5,7 +5,7 @@ USE nr_type
 USE, intrinsic :: iso_c_binding      
 
 USE data_types,only:&
-                    var_i,        & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,        & ! data vector (rkind)
                     var_ilength,  & ! data vector with variable length dimension (i4b)
                     var_dlength,  & ! data vector with variable length dimension (dp)
@@ -31,7 +31,7 @@ type data4kinsol
   logical(lgt)                    :: scalarSolution               ! flag to denote if implementing the scalar solution
   type(model_options),allocatable :: model_decisions(:)           ! model decisions
   type(zLookup)                   :: lookup_data                  ! lookup tables
-  type(var_i)                     :: type_data                    ! type of vegetation and soil
+  type(hru_properties)            :: type_data                    ! type of vegetation and soil
   type(var_dlength)               :: mpar_data                    ! model parameters
   type(var_d)                     :: forc_data                    ! model forcing data
   type(var_dlength)               :: bvar_data                    ! model variables for the local basin

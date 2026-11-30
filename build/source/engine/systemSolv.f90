@@ -26,7 +26,6 @@ USE scratch_module,only:sizeScratch  ! size the per-thread scratch arrays
 
 ! access missing values
 USE globalData,only:integerMissing  ! missing integer
-USE globalData,only:soilLateralFlow ! flag: soil layers drain laterally
 USE globalData,only:realMissing     ! missing real number
 USE globalData,only:quadMissing     ! missing quadruple precision number
 
@@ -71,7 +70,7 @@ USE var_lookup,only:iLookDERIV      ! named variables for structure elements
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
-                    var_i,                        & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,                        & ! data vector (rkind)
                     var_ilength,                  & ! data vector with variable length dimension (i4b)
                     var_dlength,                  & ! data vector with variable length dimension (rkind)
@@ -184,7 +183,7 @@ subroutine systemSolv(&
   logical(lgt),intent(in)         :: computNrgBalance              ! flag to compute energy balance
   ! input/output: data structures
   type(zLookup),intent(in)        :: lookup_data                   ! lookup tables
-  type(var_i),intent(in)          :: type_data                     ! type of vegetation and soil
+  type(hru_properties),intent(in) :: type_data                     ! type of vegetation and soil
   type(var_d),intent(in)          :: forc_data                     ! model forcing data
   type(var_dlength),intent(in)    :: mpar_data                     ! model parameters
   type(var_ilength),intent(inout) :: indx_data                     ! indices for a local HRU
@@ -341,7 +340,7 @@ contains
 
    ! identify the matrix solution method, using the full matrix can be slow in many-layered systems
    ! (the type of matrix used to solve the linear system A.X=B)
-   if (soilLateralFlow .or. (nGlce>0 .and. nSoil>0) .or. scalarSolution .or. forceFullMatrix .or. computeVegFlux) then
+   if (type_data%soilLateralFlow .or. (nGlce>0 .and. nSoil>0) .or. scalarSolution .or. forceFullMatrix .or. computeVegFlux) then
      nLeadDim=nState         ! length of the leading dimension
      ixMatrix=ixFullMatrix   ! named variable to denote the full Jacobian matrix
    else
@@ -384,7 +383,7 @@ contains
    end if
 
    ! allocate space for the baseflow derivatives
-   if(soilLateralFlow .or. (nGlce>0 .and. nSoil>0))then ! need the baseflow derivatives if have TOPMODEL groundwater or glacier debris (since debris has lateral flow)
+   if(type_data%soilLateralFlow .or. (nGlce>0 .and. nSoil>0))then ! need the baseflow derivatives if have TOPMODEL groundwater or glacier debris (since debris has lateral flow)
      allocate(dBaseflow_dWat(nSoil,nSoil),dBaseflow_dTk(nSoil,nSoil),stat=err)
    else
      allocate(dBaseflow_dWat(0,0),dBaseflow_dTk(0,0),stat=err)

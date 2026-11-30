@@ -176,6 +176,7 @@ covers the user-facing highlights.
 - Bug fix: fixed a problem with snow sublimation due to a bug in transitioning from exponential to log wind profile below canopy.
 
 ### Minor changes
+- BMI hosts that supply forcing and consume output can build with `SUMMA_ENABLE_OPENMP=ON`, initialize handles serially, then advance them concurrently in one process.
 - Updated SWE balance check in coupled_em for cases where all snow melts in one of the substeps
 
 ## Version 3.2.0

@@ -30,6 +30,7 @@ option(USE_SUNDIALS "Use IDA solver from SUNDIALS suite" OFF)
 option(USE_NEXTGEN "Use NextGen Framework" OFF)
 option(USE_NGEN_FORCING "Use framework-supplied forcing when USE_NEXTGEN=ON" ON)
 option(USE_NGEN_OUTPUT "Use framework-managed output when USE_NEXTGEN=ON" ON)
+option(SUMMA_ENABLE_OPENMP "Build SUMMA with Fortran OpenMP" OFF)
 option(USE_OPENWQ "Use OpenWQ Framework" OFF)
 option(USE_MPI "Use MPI parallelization" OFF)
 option(USE_TOML "Build the TOML configuration reader (needed for -c)" OFF)
@@ -66,6 +67,11 @@ set(NUMREC_DIR ${F_MASTER}/build/source/numrec)
 set(PARALLEL_DIR ${F_MASTER}/build/source/parallel)
 
 # Handle optional external libraries
+
+if (SUMMA_ENABLE_OPENMP)
+    find_package(OpenMP REQUIRED COMPONENTS Fortran)
+    link_libraries(OpenMP::OpenMP_Fortran)
+endif()
 
 # SUNDIALS
 if (USE_SUNDIALS)
@@ -368,7 +374,7 @@ file(APPEND ${VERSIONFILE} "character(len=64), parameter     :: gitHash = '${GIT
 # Build SUMMA_NOAHMP Object
 add_library(SUMMA_NOAHMP OBJECT ${NOAHMP} ${NRUTIL})
 target_compile_options(SUMMA_NOAHMP PRIVATE ${FLAGS_NOAH})
-target_link_libraries(SUMMA_NOAHMP PUBLIC SUMMA_NRTYPE)
+target_link_libraries(SUMMA_NOAHMP PUBLIC SUMMA_DATA_TYPES)
 set_target_properties(SUMMA_NOAHMP PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_BINARY_DIR}/summa_noahmp_mod)
 target_include_directories(SUMMA_NOAHMP PUBLIC ${CMAKE_BINARY_DIR}/summa_noahmp_mod)
 

@@ -838,6 +838,7 @@ subroutine readoption(err,message)
   USE ascii_util_module,only:get_vlines      ! get a vector of non-comment lines
   USE summaFileManager,only:SETTINGS_PATH    ! path for metadata files
   USE summaFileManager,only:M_DECISIONS      ! definition of modeling options
+  use data_types, only: model_options
   USE get_ixname_module,only:get_ixdecisions ! identify index of named variable
   USE globalData,only:model_decisions        ! model decision structure
   implicit none
@@ -871,7 +872,8 @@ subroutine readoption(err,message)
   close(unt)
   ! get the number of model decisions
   nDecisions = size(charline)
-  ! populate the model decisions structure
+  ! Omitted options take their defaults for each control file.
+  model_decisions = model_options()
   do iDecision=1,nDecisions
     ! extract name of decision and the decision selected
     read(charline(iDecision),*,iostat=err) option, decision

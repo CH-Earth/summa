@@ -24,7 +24,7 @@ module varSubstep_module
 USE nr_type
 USE scratch_module,only:sizeScratch  ! size the per-thread scratch arrays
 USE data_types,only:&
-                    var_i,               & ! data vector (i4b)
+                    hru_properties, & ! HRU classification and parameters
                     var_d,               & ! data vector (rkind)
                     var_flagVec,         & ! data vector with variable length dimension (i4b)
                     var_ilength,         & ! data vector with variable length dimension (i4b)
@@ -132,7 +132,7 @@ subroutine varSubstep(&
   ! input/output: data structures
   type(model_options),intent(in)         :: model_decisions(:)        ! model decisions
   type(zLookup),intent(in)               :: lookup_data               ! lookup tables
-  type(var_i),intent(in)                 :: type_data                 ! type of vegetation and soil
+  type(hru_properties),intent(in)        :: type_data                 ! type of vegetation and soil
   type(var_d),intent(in)                 :: forc_data                 ! model forcing data
   type(var_dlength),intent(in)           :: mpar_data                 ! model parameters
   type(var_ilength),intent(inout)        :: indx_data                 ! indices for a local HRU

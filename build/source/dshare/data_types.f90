@@ -92,6 +92,18 @@ MODULE data_types
   integer(i4b)                           :: iDecision = integerMissing
  end type model_options
 
+ ! Configuration shared by the HRUs of one model instance.
+ type,public :: physics_settings
+  type(model_options)       :: decisions(maxvarDecisions)      ! model decisions
+  real(rkind)               :: dJulianStart                    ! start time (Julian days)
+  real(rkind)               :: refJulDay                       ! time origin (Julian days)
+  integer(i4b)              :: maxSnowLayers                   ! maximum snow layer count
+  integer(i4b)              :: maxLakeLayers                   ! maximum lake layer count
+  integer(i4b)              :: maxGlceLayers                   ! maximum glacier ice layers
+  real(rkind)               :: tmZoneOffsetFracDay = 0._rkind  ! NetCDF time offset (days)
+  character(:), allocatable :: timeZone                        ! forcing time zone convention
+ end type physics_settings
+
  ! ***********************************************************************************************************
  ! data for model forcing datafile
  ! ***********************************************************************************************************
@@ -322,6 +334,72 @@ MODULE data_types
  type, public :: var_i
   integer(i4b),allocatable               :: var(:)                        ! var(:)
  endtype var_i
+
+ ! Noah-MP parameter values selected for one HRU by REDPRM.
+  type, public :: noahmp_context
+    ! From the VEGPARM.TBL tables, as functions of vegetation category.
+    INTEGER        :: NROOT        !rooting depth [as the number of layers] ( Assigned in REDPRM )
+    REAL(rkind)    :: RGL          !parameter used in radiation stress function ( Assigned in REDPRM )
+    REAL(rkind)    :: RSMIN        !minimum Canopy Resistance [s/m] ( Assigned in REDPRM )
+    REAL(rkind)    :: HS           !parameter used in vapor pressure deficit function ( Assigned in REDPRM )
+    REAL(rkind)    :: RSMAX        !maximum stomatal resistance ( Assigned in REDPRM )
+    REAL(rkind)    :: TOPT         !optimum transpiration air temperature.
+    REAL(rkind)    :: HVT          !top of canopy (m) ( Assigned in REDPRM )
+    REAL(rkind)    :: HVB          !bottom of canopy (m) ( Assigned in REDPRM )
+    REAL(rkind)    :: SAIM(12)     !monthly stem area index, one-sided ( Assigned in REDPRM )
+    REAL(rkind)    :: LAIM(12)     !monthly leaf area index, one-sided ( Assigned in REDPRM )
+    ! From the SOILPARM.TBL tables, as functions of soil category.
+    REAL(rkind)    :: BEXP         !B parameter ( Assigned in REDPRM )
+    REAL(rkind)    :: SMCDRY       !dry soil moisture threshold where direct evap from top
+                                   !layer ends (volumetric) ( Assigned in REDPRM )
+    REAL(rkind)    :: F1           !soil thermal diffusivity/conductivity coef ( Assigned in REDPRM )
+    REAL(rkind)    :: SMCMAX       !porosity, saturated value of soil moisture (volumetric)
+    REAL(rkind)    :: SMCREF       !reference soil moisture (field capacity) (volumetric) ( Assigned in REDPRM )
+    REAL(rkind)    :: PSISAT       !saturated soil matric potential ( Assigned in REDPRM )
+    REAL(rkind)    :: DKSAT        !saturated soil hydraulic conductivity ( Assigned in REDPRM )
+    REAL(rkind)    :: DWSAT        !saturated soil hydraulic diffusivity ( Assigned in REDPRM )
+    REAL(rkind)    :: SMCWLT       !wilting point soil moisture (volumetric) ( Assigned in REDPRM )
+    REAL(rkind)    :: QUARTZ       !soil quartz content ( Assigned in REDPRM )
+    ! From the GENPARM.TBL file
+    REAL(rkind)    :: SLOPE        !slope index (0 - 1) ( Assigned in REDPRM )
+    REAL(rkind)    :: CSOIL        !vol. soil heat capacity [j/m3/K] ( Assigned in REDPRM )
+    REAL(rkind)    :: ZBOT         !Depth (m) of lower boundary soil temperature ( Assigned in REDPRM )
+    REAL(rkind)    :: CZIL         !Calculate roughness length of heat ( Assigned in REDPRM )
+    REAL(rkind)    :: KDT          !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
+    REAL(rkind)    :: FRZX         !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
+    ! Land cover categories
+    INTEGER        :: isWater     ! water category index
+    INTEGER        :: isBarren    ! barren land category index
+    INTEGER        :: isSnow      ! permanent snow and ice category index
+    INTEGER        :: isUrban     ! urban category index
+    ! From MPTABLE.TBL, as functions of vegetation category
+    REAL(rkind)    :: TMIN        ! minimum temperature for photosynthesis (K)
+    REAL(rkind)    :: RC          ! tree crown radius (m)
+    REAL(rkind)    :: XL          ! leaf/stem orientation index (-)
+    REAL(rkind)    :: BP          ! minimum leaf conductance (umol m-2 s-1)
+    REAL(rkind)    :: FOLNMX      ! foliage nitrogen concentration when f(n) = 1 (%)
+    REAL(rkind)    :: QE25        ! quantum efficiency at 25 C (umol CO2 per umol photons)
+    REAL(rkind)    :: KC25        ! CO2 Michaelis-Menten constant at 25 C (Pa)
+    REAL(rkind)    :: AKC         ! Q10 for KC25 (-)
+    REAL(rkind)    :: KO25        ! O2 Michaelis-Menten constant at 25 C (Pa)
+    REAL(rkind)    :: AKO         ! Q10 for KO25 (-)
+    REAL(rkind)    :: VCMX25      ! maximum carboxylation rate at 25 C (umol CO2 m-2 s-1)
+    REAL(rkind)    :: AVCMX       ! Q10 for VCMX25 (-)
+    REAL(rkind)    :: C3PSN       ! photosynthetic pathway (0 = C4, 1 = C3)
+    REAL(rkind)    :: MP          ! slope of the conductance-to-photosynthesis relationship
+    ! Spectral bands are visible (1) and near infrared (2)
+    REAL(rkind)    :: RHOL(2)     ! leaf reflectance (-)
+    REAL(rkind)    :: RHOS(2)     ! stem reflectance (-)
+    REAL(rkind)    :: TAUL(2)     ! leaf transmittance (-)
+    REAL(rkind)    :: TAUS(2)     ! stem transmittance (-)
+  end type noahmp_context
+
+ ! Local classification and the parameters selected by its vegetation and soil indices.
+ type, public, extends(var_i) :: hru_properties
+  type(noahmp_context) :: noahmp          ! Noah-MP parameters for the HRU
+  real(rkind)          :: data_step       ! forcing time step length (s)
+  logical(lgt)         :: soilLateralFlow ! flag for lateral soil drainage
+ end type hru_properties
  ! ** integer type of fixed length (8 byte)
  type, public :: var_i8
   integer(i8b),allocatable               :: var(:)                        ! var(:)
@@ -406,7 +484,7 @@ MODULE data_types
  endtype hru_double
  ! ** integer type of variable length (4 byte)
  type, public :: hru_int
-  type(var_i),allocatable                :: hru(:)                        ! hru(:)%var(:)
+  type(hru_properties),allocatable :: hru(:)                        ! hru(:)%var(:)
  endtype hru_int
  ! ** integer type of variable length (8 byte)
  type, public :: hru_int8
