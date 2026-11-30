@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""CMA-ES optimization using SUMMA's native Python/Fortran API."""
+"""
+CMA-ES optimization using SUMMA's native Python/Fortran API.
+Package = cma
+"""
 
 import argparse
 import sys
@@ -17,7 +20,7 @@ from parameter_space import ParameterSpace
 from summa_ctypes import SummaModel
 
 
-def parse_args():
+def parse_args(): #Reads CMA-ES settings, random seed, evaluation budget and file paths
     p = argparse.ArgumentParser(
         description="SUMMA calibration with CMA-ES"
     )
@@ -41,15 +44,14 @@ def parse_args():
     return p.parse_args()
 
 
-def main():
+def main(): #Initiates SUMMA, runs CMA-ES and saves calibration results
     args = parse_args()
     config = load_calibration_config(args.config)
 
     budget = (
         args.n_evaluations
         if args.n_evaluations is not None
-        else config["n_samples"]
-    )
+        else config["n_samples"])
 
     if args.run_index < 1:
         raise ValueError("run-index must be positive")
@@ -59,8 +61,7 @@ def main():
 
     if budget < args.population_size:
         raise ValueError(
-            "Evaluation budget must be >= population size"
-        )
+            "Evaluation budget must be >= population size")
 
     if not 0 < args.sigma <= 1:
         raise ValueError("sigma must be within (0, 1]")
@@ -99,8 +100,7 @@ def main():
         model = SummaModel(
             library_path=str(args.library.resolve()),
             config_path=str(config["config_path"]),
-            run_index=args.run_index,
-        )
+            run_index=args.run_index,)
 
         model.set_optimizer("cma_es")
 
@@ -110,8 +110,7 @@ def main():
             model=model,
             space=space,
             targets=config["targets"],
-            budget=budget,
-        )
+            budget=budget,)
 
         lower, upper = space.bounds()
         span = upper - lower
@@ -126,65 +125,58 @@ def main():
             "popsize": args.population_size,
             "seed": run_seed,
             "verbose": -9,
-            "verb_disp": 0,
-        }
-
+            "verb_disp": 0,}
+        # Intitiates CMA-ES optimiser
         optimizer = cma.CMAEvolutionStrategy(
             x0,
             args.sigma,
-            options,
-        )
+            options,)
 
         model.output_open(
             path=str(output),
-            n_trials=budget,
-        )
+            n_trials=budget,)
         opened = True
 
         while evaluator.trial_count < budget:
             remaining = budget - evaluator.trial_count
-            population = optimizer.ask(number=min(args.population_size, remaining))
+            population = optimizer.ask(
+                number=min(args.population_size, remaining))
             scores = []
 
             for candidate in population:
                 normalized = np.clip(
                     np.asarray(candidate, dtype=float),
                     0.0,
-                    1.0,
-                )
+                    1.0,)
 
                 search = lower + normalized * span
-
+                # Evaluates candidates through SUMMA.
                 result = evaluator.evaluate_search(search)
                 scores.append(result["scalar"])
 
-            optimizer.tell(population, scores)
+            optimizer.tell(population, scores) # Updates CMA-ES using candidate fitness scores.
 
             print(
                 f"generation={optimizer.countiter} "
                 f"evaluations={evaluator.trial_count}/{budget} "
                 f"best={evaluator.best_score:.8g}",
-                flush=True,
-            )
+                flush=True,)
 
         model.output_close()
         opened = False
 
         if evaluator.best_physical is None:
             raise RuntimeError(
-                "No successful SUMMA evaluation found"
-            )
+                "No successful SUMMA evaluation found")
 
         best_path = Path(
             str(prefix)
-            + f"_sample{evaluator.best_trial}_trialParams.nc"
-        )
-
+            + f"_sample{evaluator.best_trial}_trialParams.nc")
+        # Exports the best physical parameter fields. 
         model.export_best(
             path=str(best_path),
             trial=evaluator.best_trial,
-            values=evaluator.best_physical,
-        )
+            values=evaluator.best_physical,)
 
         print("========== CMA-ES COMPLETE ==========")
         print("Evaluations:", evaluator.trial_count)
