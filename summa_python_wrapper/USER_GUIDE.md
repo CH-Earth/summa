@@ -142,13 +142,13 @@ Important: **`state_path` must be writable for restart output**. In the tested S
 
 ## 8. Verify one Python evaluation
 
-Use `python_wrapper/test_single_evaluation.py` as the smoke-test source. Check its local arguments/configuration before running (it is not the same CLI as the optimizer scripts). At minimum verify that:
+Before running a calibration, verify that the compiled SUMMA library exposes the required Python API functions:
 
 ```bash
 nm -D "$BUILD/libsumma.so" | grep -E 'summa_py_(init|evaluate|get_parameter)'
 ```
 
-A passing end-to-end evaluation must load the library, initialize SUMMA, obtain parameters, check feasibility, and return finite objective values from coupled SUMMA–mizuRoute.
+After checking the exported symbols, perform a short calibration using one of the supported optimizer scripts. A passing end-to-end evaluation must load the library, initialize SUMMA, obtain parameters, check feasibility, and return finite objective values from coupled SUMMA–mizuRoute.
 
 ## 9. Run one calibration
 

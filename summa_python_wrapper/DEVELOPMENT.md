@@ -35,7 +35,6 @@ The Fortran API calls MPI with `MPI_COMM_SELF` for an independent model worker. 
 | `python_wrapper/run_adaptive_de_calibration.py` | **Required for SHADE/L-SHADE.** NumPy-based adaptive DE implementation with success-history adaptation and optional linear population reduction |
 | `python_wrapper/run_cmaes_calibration.py` | **Required for CMA-ES.** CMA package runner |
 | `python_wrapper/algorithms/pymoo_nsga2.py` | **Placeholder.** Raises `NotImplementedError`; not a tested optimizer |
-| `python_wrapper/test_single_evaluation.py`, `test_pr675_*.py` | Validation/diagnostic scripts; select reproducible ones for `tests/` |
 | `python_wrapper/parallel/` | Optional multiprocessing preparation and smoke tests; not the exp57 production backend |
 | `python_wrapper/hybrid_ray_mpi/`, `dds_ray_optimiser.py`, `summa_ray_worker.py`, `ray_dds_launcher.py` | Optional/experimental distributed scheduling and Ray/MPI workflows; must be inventoried separately before public release |
 | `python_wrapper/python_dds_benchmarks/` | Research benchmarking; includes vendored third-party code and generated per-task configurations; **do not publish wholesale** |

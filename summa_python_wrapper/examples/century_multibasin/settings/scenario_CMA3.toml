@@ -6,7 +6,7 @@
 [experiment]
 scenario_id = "CMA3"
 name = "exp57"
-production_enabled = false
+production_enabled = true
 
 [dataset]
 root = "/home/armanhad/projects/rrg-mclark/datasets/nawm/century"
