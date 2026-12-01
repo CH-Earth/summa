@@ -150,6 +150,7 @@ contains
 
     ! Local variables
     type(toml_table), pointer    :: nsga2_table  ! NSGA-II settings table
+    character(len=:), allocatable :: cvalue      ! string setting value
     type(toml_key), allocatable  :: keys(:)      ! Keys in the NSGA-II settings table
     integer(i4b)                 :: i            ! Index of the current setting
     integer(i4b)                 :: istat        ! TOML read status
