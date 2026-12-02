@@ -343,3 +343,4 @@ AFTER tag of v4.0.0-exp-Sundials
 -96) Heat of precipitation: rain on snow or ice is relative to freezing, snowfall on snow counted once, commit befd26af Nov 25, 2026
 -98) Lateral soil flow perches on an ice-held soil base (permafrost), not only on a wet one; unfrozen and glacier columns unchanged, commit c6ae746b Nov 26, 2026
  99) A top snow or ice layer whose ice melted within the step fails the step instead of dividing by its zero ice fraction in sublimation, commit 91798ea5 Nov 12, 2026
+-100) Glacier wind and katabatic air cooling on clean ice only; debris-covered glacier domains take the forcing unchanged, commit 86062507 Nov 19, 2026
