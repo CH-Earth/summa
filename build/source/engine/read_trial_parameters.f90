@@ -281,13 +281,13 @@ contains
     parLength = nSoil_file
 
    else if(nDOM_file.ne.integerMissing .and. nDims==3)then
-    ! get the information on the 3nd dimension for 2-d variables
-    err=nf90_inquire_dimension(ncid, idim_list(3), dimName, nSoil_file)
+    ! depth is the 2nd dimension of (hru, depth, dom), as the read below takes it
+    err=nf90_inquire_dimension(ncid, idim_list(2), dimName, nSoil_file)
     if(err/=nf90_noerr)then; message=trim(message)//trim(cmessage); return; end if
 
     ! check that it is the depth dimension
     if(trim(dimName)/='depth')then
-     message=trim(message)//'expect 3nd dimension of 2-d variable to be depth with domain (dimension name = '//trim(dimName)//')'
+     message=trim(message)//'expect 2nd dimension of 3-d variable to be depth with domain (dimension name = '//trim(dimName)//')'
      err=20; return
     endif
 
