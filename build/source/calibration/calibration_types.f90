@@ -94,13 +94,15 @@ module calibration_types
 
  ! -----------------------------------------------------------------------------------------------------------
  ! NSGA-II settings (Deb et al., 2002).  The sample budget is population_size times the number of
- ! generations, the first of which is the random initial population.
+ ! generations, the first of which is the initial population.
  type,public  :: nsga2_info
   integer(i4b)                   :: population_size = 100          ! members kept each generation
   real(rkind)                    :: crossover_probability = 0.9_rkind ! chance a pair of parents is crossed
   real(rkind)                    :: crossover_eta = 20._rkind      ! SBX distribution index
   real(rkind)                    :: mutation_probability = -1._rkind ! chance each variable mutates; negative is 1/nParam
   real(rkind)                    :: mutation_eta = 20._rkind       ! polynomial-mutation distribution index
+  character(len=16)              :: initial_population = 'latin_hypercube' ! first generation: 'latin_hypercube' or 'random'
+  character(len=1024)            :: resume = ''                    ! calibration file of an earlier search to continue
  end type nsga2_info
 
  ! -----------------------------------------------------------------------------------------------------------
@@ -118,6 +120,9 @@ module calibration_types
   type(remainder_dependency),  allocatable :: remainder(:)    ! parameters set to the remainder of a total
   type(target_info),           allocatable :: targets(:)      ! calibration targets, one per objective
   integer(i4b)                   :: n_samples      = 1000        ! number of parameter samples to evaluate
+  integer(i4b)                   :: seed           = 42          ! random-number seed of the first independent run
+  character(len=1024)            :: resume         = ''          ! calibration file of an earlier search to continue
+  integer(i4b)                   :: spinup_days    = 0           ! days of shared baseline spin-up before the start; 0 is one year
   real(rkind)                    :: default_metric = 9999._rkind ! default objective function
   character(len=16)              :: algorithm      = 'dds'       ! dds (on the scalarized targets) or nsga2 (on each)
   type(nsga2_info)               :: nsga2                        ! NSGA-II settings

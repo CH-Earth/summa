@@ -39,7 +39,7 @@ nrgConserv                      enthalpyForm    ! (27) choice of variable in ene
 aquiferIni                      fullStart       ! (28) initial fill level of the aquifer
 infRateMax                      GreenAmpt       ! (29) choice of infiltration rate method
 surfRun_SE                      homegrown_SE    ! (30) choice of saturation excess (SE) surface runoff parameterization
-read_force                      readPerStep     ! (31) method used to read forcing data
+read_force                      readFullSeries  ! (31) method used to read forcing data
 write_buff                      writePerStep    ! (32) method used to write model output
 ! ***********************************************************************************************
 ! ***** description of the options available -- nothing below this point is read ****************

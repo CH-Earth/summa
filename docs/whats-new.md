@@ -88,6 +88,9 @@ covers the user-facing highlights.
   empty in domains without those layers, so soil parameters calibrate on glacier-ice HRUs.
 - A failed trial's `rerun.sh` replays it with `--param` overrides when every calibrated
   parameter is a physical value.
+- `calibration.resume` continues a DDS or NSGA-II search in a new job from the calibration
+  file of an earlier one, which is synced after every trial, so searches can outlast a job's
+  time limit.
 - Calibration user guide under [calibration](calibration/index.md): parameters, constraints,
   objectives, algorithms, parallel runs, outputs and example configurations (PR #675).
 

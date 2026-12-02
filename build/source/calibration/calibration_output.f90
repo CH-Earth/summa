@@ -32,6 +32,8 @@ module calibration_output_module
   public :: create_calibration_output
   public :: write_calibration_output
   public :: write_generation_output
+  public :: read_nsga2_resume
+  public :: read_dds_resume
   public :: write_pareto_front
   public :: write_failed_trial
   public :: close_calibration_output
@@ -525,6 +527,10 @@ contains
       ierr=nf90_put_var(ncid,varid_failed,(/merge(1,0,failed)/),start=start1,count=count1)
       if(ierr/=nf90_noerr) exit netcdf_block
 
+      ! on disk now, so a job stopped by its time limit leaves every finished trial
+      ierr=nf90_sync(ncid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+
     end block netcdf_block
     if(ierr/=nf90_noerr)then
       message=trim(message)//trim(nf90_strerror(ierr))
@@ -572,6 +578,9 @@ contains
       if(ierr/=nf90_noerr) exit netcdf_block
       ierr=nf90_put_var(ncid,varid,distance,start=(/1,iGen/),count=(/size(distance),1/))
       if(ierr/=nf90_noerr) exit netcdf_block
+
+      ierr=nf90_sync(ncid)
+      if(ierr/=nf90_noerr) exit netcdf_block
     end block netcdf_block
     if(ierr/=nf90_noerr)then
       message=trim(message)//trim(nf90_strerror(ierr))
@@ -603,6 +612,242 @@ contains
     ierr=0
 
   end subroutine write_pareto_front
+
+  ! **************************************************************************************************
+  ! Read the completed generations of an earlier NSGA-II calibration file, to continue its search.
+  ! Returns its trials 1..nGen*nPop and the population kept after each of its completed generations 1..nGen.
+  ! **************************************************************************************************
+  subroutine read_nsga2_resume(filename,param_names,nPop,nTarget,value,objective,failed,start_time,end_time, &
+                               worker,member,rank,distance,nGen,ierr,message)
+    use, intrinsic :: ieee_arithmetic, only: ieee_value,ieee_quiet_nan
+    implicit none
+    character(*), intent(in)  :: filename
+    character(*), intent(in)  :: param_names(:)
+    integer(i4b), intent(in)  :: nPop                     ! population size, which must match the earlier search's
+    integer(i4b), intent(in)  :: nTarget                  ! number of targets, which must match
+    real(rkind),  allocatable, intent(out) :: value(:,:)  ! (nParam,nTrial) trial values
+    real(rkind),  allocatable, intent(out) :: objective(:,:) ! (nTarget,nTrial), NaN where not finite
+    logical(lgt), allocatable, intent(out) :: failed(:)
+    integer(i4b), allocatable, intent(out) :: start_time(:,:),end_time(:,:) ! (8,nTrial)
+    integer(i4b), allocatable, intent(out) :: worker(:)
+    integer(i4b), allocatable, intent(out) :: member(:,:),rank(:,:) ! (nPop,nGen) population kept after each generation
+    real(rkind),  allocatable, intent(out) :: distance(:,:)
+    integer(i4b), intent(out) :: nGen                     ! completed generations
+    integer(i4b), intent(out) :: ierr
+    character(*), intent(out) :: message
+    integer(i4b), allocatable :: pop(:,:),ifail(:)
+    real(rkind),  allocatable :: vec(:)
+    integer(i4b) :: ncid,varid,dimids(2),nMember,nGenFile,nTrial,nObj,iParam,ierr_close
+    logical(lgt) :: file_open
+
+    ierr=0
+    message='read_nsga2_resume/'
+    file_open=.false.
+    netcdf_block: block
+      ierr=nf90_open(trim(filename),NF90_NOWRITE,ncid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      file_open=.true.
+
+      ! the completed generations: those whose kept population was written in full
+      ierr=nf90_inq_varid(ncid,'population',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_variable(ncid,varid,dimids=dimids)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_dimension(ncid,dimids(1),len=nMember)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_dimension(ncid,dimids(2),len=nGenFile)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      if(nMember/=nPop)then
+        write(message,'(a,i0,a,i0)') trim(message)//trim(filename)//' has population size ',nMember,', not ',nPop
+        ierr=20; exit netcdf_block
+      endif
+      allocate(pop(nPop,nGenFile))
+      ierr=nf90_get_var(ncid,varid,pop)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      nGen=0
+      do while(nGen<nGenFile)
+        if(any(pop(:,nGen+1)<1 .or. pop(:,nGen+1)>(nGen+1)*nPop)) exit
+        nGen=nGen+1
+      enddo
+      if(nGen==0)then
+        message=trim(message)//trim(filename)//' has no completed generation to continue from'
+        ierr=20; exit netcdf_block
+      endif
+      nTrial=nGen*nPop
+      member=pop(:,1:nGen)
+
+      allocate(rank(nPop,nGen),distance(nPop,nGen))
+      ierr=nf90_inq_varid(ncid,'population_rank',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,rank,start=(/1,1/),count=(/nPop,nGen/))
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inq_varid(ncid,'population_crowding',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,distance,start=(/1,1/),count=(/nPop,nGen/))
+      if(ierr/=nf90_noerr) exit netcdf_block
+
+      ! the trials: values, objectives, failures, times and workers
+      allocate(value(size(param_names),nTrial),vec(nTrial))
+      do iParam=1,size(param_names)
+        ierr=nf90_inq_varid(ncid,trim(param_names(iParam)),varid)
+        if(ierr/=nf90_noerr)then
+          message=trim(message)//trim(filename)//' has no parameter '//trim(param_names(iParam))//': '
+          exit netcdf_block
+        endif
+        ierr=nf90_get_var(ncid,varid,vec,start=(/1/),count=(/nTrial/))
+        if(ierr/=nf90_noerr) exit netcdf_block
+        value(iParam,:)=vec
+      enddo
+      ierr=nf90_inq_varid(ncid,'objective',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_variable(ncid,varid,dimids=dimids)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_dimension(ncid,dimids(1),len=nObj)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      if(nObj/=nTarget)then
+        write(message,'(a,i0,a,i0)') trim(message)//trim(filename)//' has ',nObj,' targets, not ',nTarget
+        ierr=20; exit netcdf_block
+      endif
+      allocate(objective(nTarget,nTrial))
+      ierr=nf90_get_var(ncid,varid,objective,start=(/1,1/),count=(/nTarget,nTrial/))
+      if(ierr/=nf90_noerr) exit netcdf_block
+      where(objective==NF90_FILL_DOUBLE) objective=ieee_value(1._rkind,ieee_quiet_nan)
+      allocate(ifail(nTrial),worker(nTrial),start_time(8,nTrial),end_time(8,nTrial))
+      ierr=nf90_inq_varid(ncid,'trial_failed',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,ifail,start=(/1/),count=(/nTrial/))
+      if(ierr/=nf90_noerr) exit netcdf_block
+      failed=(ifail==1)
+      ierr=nf90_inq_varid(ncid,'worker_rank',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,worker,start=(/1/),count=(/nTrial/))
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inq_varid(ncid,'dispatch_time',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,start_time,start=(/1,1/),count=(/8,nTrial/))
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inq_varid(ncid,'completion_time',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,end_time,start=(/1,1/),count=(/8,nTrial/))
+      if(ierr/=nf90_noerr) exit netcdf_block
+    end block netcdf_block
+    if(ierr/=0 .and. ierr/=20) message=trim(message)//trim(filename)//': '//trim(nf90_strerror(ierr))
+    if(file_open)then
+      ierr_close=nf90_close(ncid)
+      if(ierr==0 .and. ierr_close/=nf90_noerr)then
+        message=trim(message)//trim(nf90_strerror(ierr_close)); ierr=ierr_close
+      endif
+    endif
+    if(ierr/=0) return
+
+  end subroutine read_nsga2_resume
+
+  ! **************************************************************************************************
+  ! Read the finished trials of an earlier DDS calibration file, to continue its search: those with a
+  ! result, in sample order (a stopped job can leave gaps where trials were still running).
+  ! **************************************************************************************************
+  subroutine read_dds_resume(filename,param_names,nTarget,value,objective,failed,start_time,end_time, &
+                             worker,nDone,ierr,message)
+    use, intrinsic :: ieee_arithmetic, only: ieee_value,ieee_quiet_nan
+    implicit none
+    character(*), intent(in)  :: filename
+    character(*), intent(in)  :: param_names(:)
+    integer(i4b), intent(in)  :: nTarget                  ! number of targets, which must match
+    real(rkind),  allocatable, intent(out) :: value(:,:)  ! (nParam,nDone) trial values
+    real(rkind),  allocatable, intent(out) :: objective(:,:) ! (nTarget,nDone), NaN where not finite
+    logical(lgt), allocatable, intent(out) :: failed(:)
+    integer(i4b), allocatable, intent(out) :: start_time(:,:),end_time(:,:) ! (8,nDone)
+    integer(i4b), allocatable, intent(out) :: worker(:)
+    integer(i4b), intent(out) :: nDone                    ! finished trials
+    integer(i4b), intent(out) :: ierr
+    character(*), intent(out) :: message
+    integer(i4b), allocatable :: ifail(:),itmp(:),ttmp(:,:)
+    real(rkind),  allocatable :: vec(:),otmp(:,:)
+    logical(lgt), allocatable :: done(:)
+    integer(i4b) :: ncid,varid,dimids(2),nSample,nObj,iParam,ierr_close
+    logical(lgt) :: file_open
+
+    ierr=0
+    message='read_dds_resume/'
+    file_open=.false.
+    netcdf_block: block
+      ierr=nf90_open(trim(filename),NF90_NOWRITE,ncid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      file_open=.true.
+
+      ! finished trials are those with a failure flag written
+      ierr=nf90_inq_varid(ncid,'trial_failed',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_variable(ncid,varid,dimids=dimids(1:1))
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_dimension(ncid,dimids(1),len=nSample)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      allocate(ifail(nSample))
+      ierr=nf90_get_var(ncid,varid,ifail)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      done=(ifail==0 .or. ifail==1)
+      nDone=count(done)
+      if(nDone==0)then
+        message=trim(message)//trim(filename)//' has no finished trial to continue from'
+        ierr=20; exit netcdf_block
+      endif
+      failed=pack(ifail,done)==1
+
+      allocate(value(size(param_names),nDone),vec(nSample))
+      do iParam=1,size(param_names)
+        ierr=nf90_inq_varid(ncid,trim(param_names(iParam)),varid)
+        if(ierr/=nf90_noerr)then
+          message=trim(message)//trim(filename)//' has no parameter '//trim(param_names(iParam))//': '
+          exit netcdf_block
+        endif
+        ierr=nf90_get_var(ncid,varid,vec)
+        if(ierr/=nf90_noerr) exit netcdf_block
+        value(iParam,:)=pack(vec,done)
+      enddo
+
+      ierr=nf90_inq_varid(ncid,'objective',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_variable(ncid,varid,dimids=dimids)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_inquire_dimension(ncid,dimids(1),len=nObj)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      if(nObj/=nTarget)then
+        write(message,'(a,i0,a,i0)') trim(message)//trim(filename)//' has ',nObj,' targets, not ',nTarget
+        ierr=20; exit netcdf_block
+      endif
+      allocate(otmp(nTarget,nSample))
+      ierr=nf90_get_var(ncid,varid,otmp)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      where(otmp==NF90_FILL_DOUBLE) otmp=ieee_value(1._rkind,ieee_quiet_nan)
+      objective=otmp(:,pack([(iParam,iParam=1,nSample)],done))
+
+      allocate(itmp(nSample),ttmp(8,nSample))
+      ierr=nf90_inq_varid(ncid,'worker_rank',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,itmp)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      worker=pack(itmp,done)
+      ierr=nf90_inq_varid(ncid,'dispatch_time',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,ttmp)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      start_time=ttmp(:,pack([(iParam,iParam=1,nSample)],done))
+      ierr=nf90_inq_varid(ncid,'completion_time',varid)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      ierr=nf90_get_var(ncid,varid,ttmp)
+      if(ierr/=nf90_noerr) exit netcdf_block
+      end_time=ttmp(:,pack([(iParam,iParam=1,nSample)],done))
+    end block netcdf_block
+    if(ierr/=0 .and. ierr/=20) message=trim(message)//trim(filename)//': '//trim(nf90_strerror(ierr))
+    if(file_open)then
+      ierr_close=nf90_close(ncid)
+      if(ierr==0 .and. ierr_close/=nf90_noerr)then
+        message=trim(message)//trim(nf90_strerror(ierr_close)); ierr=ierr_close
+      endif
+    endif
+    if(ierr/=0) return
+
+  end subroutine read_dds_resume
 
   ! **************************************************************************************************
   ! Save a failed trial as a standalone repro case, in <output_path>/failed_trials/<algorithm>_g<generation>_s<sample>/
