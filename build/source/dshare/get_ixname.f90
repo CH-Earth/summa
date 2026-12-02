@@ -1107,6 +1107,7 @@ contains
   case('glacFirnRunoffFuture'          ); get_ixBvar = iLookBVAR%glacFirnRunoffFuture            ! per glacier firn reservoir runoff in future time steps (m s-1)
   case('glacierRoutedRunoff'           ); get_ixBvar = iLookBVAR%glacierRoutedRunoff             ! lapsed glacier runoff (m s-1)
   case('basin__GlacierMassChange'      ); get_ixBvar = iLookBVAR%basin__GlacierMassChange        ! glacier mass change per unit glacier area (kg m-2 s-1)
+  case('basin__AreaWaterDebt'          ); get_ixBvar = iLookBVAR%basin__AreaWaterDebt            ! water the runoff owes to area changes (m)
   ! get to here if cannot find the variable
   case default
    get_ixBvar = integerMissing

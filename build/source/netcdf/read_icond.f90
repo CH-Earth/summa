@@ -315,7 +315,7 @@ contains
  integer(i4b)                              :: iVar,i,j                      ! loop indices
  integer(i4b),dimension(1)                 :: nrdx                          ! intermediate array of loop indices for basin variables
  integer(i4b)                              :: aqStartFlag                   ! aquifer start flag as stored in the initial conditions file
- integer(i4b),dimension(7)                 :: ngdx                          ! intermediate array of loop indices for glacier variables
+ integer(i4b),dimension(8)                 :: ngdx                          ! intermediate array of loop indices for glacier variables
  integer(i4b)                              :: iGRU,iHRU,iDOM,iGlac,iGrid    ! loop indices
  integer(i4b)                              :: dimID                         ! varible dimension ids
  integer(i4b)                              :: ncVarID                       ! variable ID in netcdf file
@@ -426,7 +426,8 @@ else
   end do ! GRU loop
 
   ! set glacier variables to read
-  ngdx = (/iLookBVAR%basin__GlacierStorage,iLookBVAR%updateJulDay,iLookBVAR%glacierAblArea,iLookBVAR%glacierAccArea,iLookBVAR%glacIceRunoffFuture,iLookBVAR%glacSnowRunoffFuture,iLookBVAR%glacFirnRunoffFuture/)
+  ngdx = (/iLookBVAR%basin__GlacierStorage,iLookBVAR%updateJulDay,iLookBVAR%glacierAblArea,iLookBVAR%glacierAccArea,iLookBVAR%glacIceRunoffFuture,iLookBVAR%glacSnowRunoffFuture,iLookBVAR%glacFirnRunoffFuture, &
+          iLookBVAR%basin__AreaWaterDebt/)
   deallocate(glac_id)
  end if
 
@@ -722,6 +723,9 @@ else
       if(iVar == iLookBVAR%updateJulDay)then
         if(isPrint) write(*,*) 'WARNING: updateJulDay for last time glacier geometry updated is not in the initial conditions file ... assuming start of simulation'  ! previously created in var_derive.f90
         err=nf90_noerr    ! reset this err
+        cycle
+      elseif(iVar == iLookBVAR%basin__AreaWaterDebt)then ! older files owe nothing
+        err=nf90_noerr
         cycle
       elseif(iVar == iLookBVAR%glacIceRunoffFuture)then ! either all glacier runoff variables are in the file or none
         if(isPrint) write(*,*) 'WARNING: glac(Ice,Snow,Firn)RunoffFuture is not in the initial conditions file ... using zeros'  ! previously created in var_derive.f90
