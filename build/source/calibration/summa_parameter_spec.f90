@@ -337,9 +337,10 @@ contains
         if(config%calib%param_list(i)%has_upper) &
           upper = config%calib%param_list(i)%upper_bound
 
-        if(lower >= upper)then
+        ! equal bounds pin the parameter
+        if(lower > upper)then
           write(message,'(A,ES12.4,1X,ES12.4)') trim(message)// &
-            'lower bound must be less than upper bound for calibration parameter '// &
+            'lower bound must not exceed upper bound for calibration parameter '// &
             trim(config%calib%param_list(i)%name)//': ',lower,upper
           err=20
           return
