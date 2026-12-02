@@ -90,6 +90,26 @@ contains
         case('n_samples')
           call get_value(calib_table,trim(keys(i)%key),calib%n_samples,stat=istat)
 
+        case('seed')
+          call get_value(calib_table,trim(keys(i)%key),calib%seed,stat=istat)
+
+        case('resume')
+          call get_value(calib_table,trim(keys(i)%key),cvalue,stat=istat)
+          if(istat==0 .and. allocated(cvalue))then
+            if(len_trim(cvalue)>len(calib%resume))then
+              message=trim(message)//'calibration.resume exceeds maximum length'
+              ierr=20; return
+            endif
+            calib%resume=trim(cvalue)
+          endif
+
+        case('spinup_days')
+          call get_value(calib_table,trim(keys(i)%key),calib%spinup_days,stat=istat)
+          if(istat==0 .and. calib%spinup_days<0)then
+            message=trim(message)//'calibration.spinup_days must not be negative'
+            ierr=20; return
+          endif
+
         case('algorithm')
           call get_value(calib_table,trim(keys(i)%key),cvalue,stat=istat)
           if(istat/=0 .or. .not.allocated(cvalue))then
@@ -140,6 +160,7 @@ contains
 
     ! Local variables
     type(toml_table), pointer    :: nsga2_table  ! NSGA-II settings table
+    character(len=:), allocatable :: cvalue      ! string setting value
     type(toml_key), allocatable  :: keys(:)      ! Keys in the NSGA-II settings table
     integer(i4b)                 :: i            ! Index of the current setting
     integer(i4b)                 :: istat        ! TOML read status
@@ -166,6 +187,24 @@ contains
         case('crossover_eta');         call get_value(nsga2_table, trim(keys(i)%key), nsga2%crossover_eta,         stat=istat)
         case('mutation_probability');  call get_value(nsga2_table, trim(keys(i)%key), nsga2%mutation_probability,  stat=istat)
         case('mutation_eta');          call get_value(nsga2_table, trim(keys(i)%key), nsga2%mutation_eta,          stat=istat)
+        case('initial_population')
+          call get_value(nsga2_table, trim(keys(i)%key), cvalue, stat=istat)
+          if(istat==0 .and. allocated(cvalue))then
+            if(trim(cvalue)/='latin_hypercube' .and. trim(cvalue)/='random')then
+              message=trim(message)//'calibration.nsga2.initial_population must be latin_hypercube or random'
+              ierr=20; return
+            endif
+            nsga2%initial_population=trim(cvalue)
+          endif
+        case('resume')
+          call get_value(nsga2_table, trim(keys(i)%key), cvalue, stat=istat)
+          if(istat==0 .and. allocated(cvalue))then
+            if(len_trim(cvalue)>len(nsga2%resume))then
+              message=trim(message)//'calibration.nsga2.resume exceeds maximum length'
+              ierr=20; return
+            endif
+            nsga2%resume=trim(cvalue)
+          endif
         case default
           message=trim(message)//'unexpected entry: calibration.nsga2.'//trim(keys(i)%key)
           ierr=20; return
