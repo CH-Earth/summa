@@ -347,3 +347,4 @@ AFTER tag of v4.0.0-exp-Sundials
  97) The 'end' restart is written on the last time step, so a run ending at hour 24 now writes its ending state, commit 1ed0e3ff Nov 26, 2026
  98) File manager names starting with '/' are absolute paths, not joined to settingsPath; with statePath set, the initial conditions file falls back to settingsPath if not in statePath, commit f68ed875 Nov 27, 2026
 -99) Lateral soil flow perches on an ice-held soil base (permafrost), not only on a wet one; unfrozen and glacier columns unchanged, commit c6ae746b Nov 26, 2026
+-100) Surface runoff on soil thawed above frozen ground runs through the thawed layers and leaves at the lowest one's temperature, their heat exchanged; other columns unchanged, commit 89833698 Dec 3, 2026
