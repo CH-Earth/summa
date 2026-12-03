@@ -85,6 +85,8 @@ basins = manifest["multi_case"]["case_names"]
 runners = {
     "ga": "pymoo_calibration/run_calibration.py",
     "de": "run_de_calibration.py",
+    "shade": "run_adaptive_de_calibration.py",
+    "lshade": "run_adaptive_de_calibration.py",
     "cmaes": "run_cmaes_calibration.py",
     "custom_dds": "algorithms/custom_dds.py",
     "spotpy_dds": "algorithms/spotpy_dds.py",
@@ -120,6 +122,17 @@ if algorithm == "de":
         "--strategy", str(d["strategy"]),
         "--mutation", str(d["mutation_factor"]),
         "--crossover", str(d["crossover_probability"]),
+    ]
+
+elif algorithm in ("shade", "lshade"):
+    a = cfg["ade"]
+    if a["algorithm"] != algorithm:
+        raise SystemExit("ADE algorithm/configuration mismatch")
+    options[algorithm] = [
+        "--algorithm", algorithm,
+        "--population-size", str(a["population_size"]),
+        "--memory-size", str(a["memory_size"]),
+        "--p-best-rate", str(a["p_best_rate"]),
     ]
 
 elif algorithm == "cmaes":
@@ -166,7 +179,7 @@ runner = root / "summa_python_wrapper/python_wrapper" / runners[algorithm]
 library = root / "builds/summa_vpr675_python/libsumma.so"
 python = root / "venvs/summa_ray/bin/python"
 launcher = exp / "settings/run_production_array.sh"
-verifier = exp / "settings/verify_calibration.py"
+verifier = exp / "settings/verify_calibration_ADE.py"
 
 results = (
     exp / cfg["output"]["directory"] / scenario_id /

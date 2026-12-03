@@ -39,7 +39,7 @@ def verify(folder, algorithm, budget):
     if not match or int(match.group(1)) != budget:
         raise ValueError("Incorrect allocated trial count")
 
-    native_names = {"de": "differential_evolution", "cmaes": "cma_es"}
+    native_names = {"de": "differential_evolution", "cmaes": "cma_es", "shade": "differential_evolution", "lshade": "differential_evolution"}
     expected = native_names.get(algorithm, algorithm)
     if f':algorithm = "{expected}"' not in header:
         raise ValueError("Algorithm metadata mismatch")
