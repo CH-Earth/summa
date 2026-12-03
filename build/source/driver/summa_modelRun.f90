@@ -32,10 +32,6 @@ USE var_lookup,only:iLookDIAG        ! look-up values for local column model dia
 USE var_lookup,only:iLookINDEX       ! look-up values for local column index variables
 USE var_lookup,only:iLookBVAR        ! look-up values for basin variables
 
-! these are needed because we cannot access them in modules locally if we might use those modules with Actors
-USE globalData,only:fracJulDay       ! fractional julian days since the start of year
-USE globalData,only:yearLength       ! number of days in the current year
-
 ! access domain types
 USE globalData,only:upland           ! horizontal domain type for upland areas
 ! check if mizuroute is active
@@ -52,12 +48,14 @@ public::summa_runPhysics
 contains
 
  ! calls the model physics
- subroutine summa_runPhysics(modelTimeStep, summa1_struc, err, message)
+ subroutine summa_runPhysics(modelTimeStep, summa1_struc, gru_struc, fracJulDay, yearLength, &
+                             elapsedPhysics, elapsedUpdateArea, err, message)
  ! ---------------------------------------------------------------------------------------
  ! * desired modules
  ! ---------------------------------------------------------------------------------------
  ! data types
  USE nr_type                                                   ! variable types, etc.
+ USE data_types, only: gru2hru_map                              ! GRU-to-HRU mapping and layer counts
  USE summa_type, only:summa1_type_dec                           ! master summa data type
  ! subroutines and functions
  USE nr_utils_module,only:indexx                                ! sort vectors in ascending order
@@ -65,16 +63,17 @@ contains
  USE run_oneGRU_module,only:run_oneGRU                          ! module to run for one GRU
  USE time_utils_module,only:elapsedSec                          ! calculate the elapsed time
  ! global data
- USE globalData,only:gru_struc                                  ! gru-hru mapping structures
- USE globalData,only:model_decisions                            ! model decision structure
- USE globalData,only:startPhysics,endPhysics                    ! date/time for the start and end of the initialization
- USE globalData,only:elapsedPhysics                             ! elapsed time for the initialization
- USE globalData,only:elapsedUpdateArea                          ! elapsed time for updating glacier and wetland area
+ USE globalData,only:model_decisions                           ! shared case model decisions
  ! ---------------------------------------------------------------------------------------
  ! * variables
  ! ---------------------------------------------------------------------------------------
  implicit none
  ! dummy variables
+ type(gru2hru_map),intent(inout)       :: gru_struc(:)          ! GRU-to-HRU mapping and layer counts
+ real(rkind),intent(in)                :: fracJulDay            ! fractional days since the start of the year
+ integer(i4b),intent(in)               :: yearLength            ! number of days in the current year
+ real(rkind),intent(inout)             :: elapsedPhysics        ! elapsed time for model physics (s)
+ real(rkind),intent(inout)             :: elapsedUpdateArea     ! time for glacier and wetland area updates (s)
  integer(i4b),intent(in)               :: modelTimeStep         ! time step index
  type(summa1_type_dec),intent(inout)   :: summa1_struc          ! master summa data structure
  integer(i4b),intent(out)              :: err                   ! error code
@@ -94,6 +93,8 @@ contains
  integer(i4b), allocatable             :: ixExpense(:)          ! ranked index GRU w.r.t. computational expense
  real(rkind),  allocatable             :: totalFluxCalls(:)     ! total number of flux calls for each GRU
  ! local variables: timing information
+ integer(i4b)                          :: startPhysics(8)       ! calendar at the start of the physics
+ integer(i4b)                          :: endPhysics(8)         ! calendar at the end of the physics
  integer*8                             :: openMPstart,openMPend ! time for the start of the parallelization section
  integer*8, allocatable                :: timeGRUstart(:)       ! time GRUs start
  real(rkind),  allocatable             :: timeGRUcompleted(:)   ! time required to complete each GRU
@@ -222,11 +223,11 @@ contains
 
  ! ----- use openMP directives to run GRUs in parallel -------------------------
  ! start of parallel section: define shared and private structure elements
-  !$omp parallel  default(none) &
+  !$omp parallel if(summa1_struc%nGRU_local > 1) default(none) &
   !$omp          private(iGRU, jGRU) &  ! GRU indices are private for a given thread
   !$omp          shared(openMPstart, openMPend)   & ! access constant variables
   !$omp          shared(timeGRUstart, timeGRUcompleted, timeGRU, ixExpense, kGRU)  & ! time variables shared
-  !$omp          shared(summa1_struc, gru_struc, elapsedUpdateArea) &
+  !$omp          shared(summa1_struc, gru_struc, fracJulDay, yearLength, elapsedUpdateArea) &
   !$omp          shared(errGRU, msgGRU) &
   !$omp          private(err, cmessage)
  ! associate to elements in the data structure, gru_struc
@@ -276,6 +277,8 @@ contains
                   computeVegFlux%gru(iGRU),     & ! intent(inout): flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
                   ! data structures (input)
                   timeStruct,                   & ! intent(in):    model time data
+                  fracJulDay,                   & ! intent(in):    fractional days since the start of the year
+                  yearLength,                   & ! intent(in):    number of days in the current year
                   typeStruct%gru(iGRU),         & ! intent(in):    local classification of soil veg etc. for each HRU
                   idStruct%gru(iGRU),           & ! intent(in):    local classification of soil veg etc. for each HRU
                   attrStruct%gru(iGRU),         & ! intent(in):    local attributes for each HRU
