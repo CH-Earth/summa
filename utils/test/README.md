@@ -24,10 +24,7 @@ Tests and example domains for SUMMA, grouped by what they exercise:
   modules (metrics, parameter fields, ordered constraints, optimizers, the SUMMA parameter
   adapter), compiled from the production sources with gfortran alone; no SUMMA build, MPI,
   TOML or NetCDF. Run `test_calibration_units/run_tests.sh`.
-- [`test_ngen/`](test_ngen/readme.md) -- example NextGen case studies (Provo,
-  gauge_01073000) showing how a SUMMA setup looks under NextGen, run either
-  standalone or coupled through ngen with t-route routing. Not a pass/fail
-  test suite; `test_mizuroute/` borrows its bundled domains as test inputs.
+- [`test_ngen/`](test_ngen/readme.md) -- example NextGen case studies (Provo, gauge_01073000), run standalone or coupled through ngen with t-route routing, plus a regression test for concurrent asynchronous GRU updates. `test_mizuroute/` also borrows its bundled domains as test inputs.å
 
 Runnable right after cloning, given a build with the options named above
 (see [docs/index.md](../../docs/index.md)): `test_mizuroute/test_mizuroute_bundled.sh`,
