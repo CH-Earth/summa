@@ -793,6 +793,7 @@ contains
   case('mLayerColumnInflowNrg'          ); get_ixFlux = iLookFLUX%mLayerColumnInflowNrg            ! heat the lateral inflow carries into each soil layer, above freezing (W)
   case('mLayerLatInflowNrgFlux'         ); get_ixFlux = iLookFLUX%mLayerLatInflowNrgFlux           ! energy source in each soil layer from the lateral inflow (J m-3 s-1)
   case('mLayerSoilAdvNrgFlux'           ); get_ixFlux = iLookFLUX%mLayerSoilAdvNrgFlux             ! energy source in each soil layer from water entering from above and below (J m-3 s-1)
+  case('scalarRunoffMatHeat'            ); get_ixFlux = iLookFLUX%scalarRunoffMatHeat              ! heat the surface runoff takes up running through thawed soil over frozen ground (W m-2)
   ! return missing if variable not found
   case default
    get_ixFlux = integerMissing
@@ -920,6 +921,7 @@ contains
   case('dSoilAdv_dqBelow'               ); get_ixDeriv = iLookDERIV%dSoilAdv_dqBelow                ! derivative of the soil advective energy source w.r.t. the water flux through the base of the layer
   case('dCanopyAdv_dNet'                ); get_ixDeriv = iLookDERIV%dCanopyAdv_dNet                 ! derivative of the canopy advective energy source w.r.t. the net canopy liquid flux
   case('dSoilAdv_dCanLiq'               ); get_ixDeriv = iLookDERIV%dSoilAdv_dCanLiq                ! derivative of the top soil layer advective energy source w.r.t. canopy liquid water
+  case('dSoilAdv_dqMat'                 ); get_ixDeriv = iLookDERIV%dSoilAdv_dqMat                  ! derivative of the soil advective energy source w.r.t. the surface runoff running through the layer
 
   case default
    get_ixDeriv = integerMissing

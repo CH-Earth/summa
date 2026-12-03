@@ -650,6 +650,7 @@ subroutine popMetadat(err,message)
   flux_meta(iLookFLUX%mLayerColumnInflowNrg)           = var_info('mLayerColumnInflowNrg'          , 'heat the lateral inflow carries into each soil layer, above freezing', 'W'          , get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
   flux_meta(iLookFLUX%mLayerLatInflowNrgFlux)          = var_info('mLayerLatInflowNrgFlux'         , 'energy source in each soil layer from the lateral inflow, at its own temperature', 'J m-3 s-1', get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
   flux_meta(iLookFLUX%mLayerSoilAdvNrgFlux)            = var_info('mLayerSoilAdvNrgFlux'           , 'energy source in each soil layer from the water entering it from above and below', 'J m-3 s-1', get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
+  flux_meta(iLookFLUX%scalarRunoffMatHeat)             = var_info('scalarRunoffMatHeat'            , 'heat the surface runoff takes up running through thawed soil over frozen ground', 'W m-2', get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! -----
   ! * local flux derivatives...
   ! ---------------------------
@@ -763,6 +764,7 @@ subroutine popMetadat(err,message)
   deriv_meta(iLookDERIV%dSoilAdv_dqBelow)           = var_info('dSoilAdv_dqBelow'          , 'derivative of the soil advective energy source w.r.t. the water flux through the base of the layer', 'J m-4', get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
   deriv_meta(iLookDERIV%dCanopyAdv_dNet)           = var_info('dCanopyAdv_dNet'          , 'derivative of the canopy advective energy source w.r.t. the net canopy liquid flux', 'J kg-1', get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   deriv_meta(iLookDERIV%dSoilAdv_dCanLiq)           = var_info('dSoilAdv_dCanLiq'          , 'derivative of the top soil layer advective energy source w.r.t. canopy liquid water', 'J kg-1 m-1 s-1', get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
+  deriv_meta(iLookDERIV%dSoilAdv_dqMat)             = var_info('dSoilAdv_dqMat'            , 'derivative of the soil advective energy source w.r.t. the surface runoff running through the layer', 'J m-4', get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
   ! -----
   ! * basin-wide runoff and aquifer fluxes...
   ! -----------------------------------------

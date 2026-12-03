@@ -492,6 +492,10 @@ contains
   real(rkind)  :: dTBelow     ! derivative of tBelow w.r.t. the layer below (-)
   real(rkind)  :: sfcWater    ! water arriving at the surface (kg m-2 s-1)
   real(rkind)  :: netWater    ! net water source of the layer (s-1)
+  integer(i4b) :: kMat        ! number of thawed soil layers over frozen ground that the surface runoff runs through (-)
+  real(rkind)  :: qMat        ! surface runoff running through them (m s-1)
+  real(rkind)  :: qThru       ! surface runoff running through this layer (m s-1)
+  real(rkind)  :: tSurf       ! temperature of the water arriving at the surface (K)
   associate(&
    ixSoilOnlyHyd        => indx_data%var(iLookINDEX%ixSoilOnlyHyd)%dat,       & ! intent(in):    [i4b(:)] index in the state subset for hydrology state variables in the soil
    ixVegHyd             => indx_data%var(iLookINDEX%ixVegHyd)%dat(1),         & ! intent(in):    [i4b] index of canopy hydrology state variable (mass)
@@ -517,8 +521,23 @@ contains
    dSoilAdv_dqAbove     => deriv_data%var(iLookDERIV%dSoilAdv_dqAbove)%dat,    & ! intent(out):   [dp(:)] derivative w.r.t. the water flux through the top of the layer
    dSoilAdv_dqBelow     => deriv_data%var(iLookDERIV%dSoilAdv_dqBelow)%dat,    & ! intent(out):   [dp(:)] derivative w.r.t. the water flux through the base of the layer
    dSoilAdv_dCanLiq     => deriv_data%var(iLookDERIV%dSoilAdv_dCanLiq)%dat(1), & ! intent(out):   [dp] derivative of the top layer w.r.t. canopy liquid water, through the canopy drip
+   scalarSurfaceRunoff  => flux_data%var(iLookFLUX%scalarSurfaceRunoff)%dat(1), & ! intent(in):    [dp] surface runoff (m s-1)
+   scalarRunoffMatHeat  => flux_data%var(iLookFLUX%scalarRunoffMatHeat)%dat(1), & ! intent(out):   [dp] heat the surface runoff takes up in the thawed layers (W m-2)
+   dSoilAdv_dqMat       => deriv_data%var(iLookDERIV%dSoilAdv_dqMat)%dat,      & ! intent(out):   [dp(:)] derivative w.r.t. the surface runoff running through the layer
+   mLayerVolFracIce     => prog_data%var(iLookPROG%mLayerVolFracIce)%dat,      & ! intent(in):    [dp(:)] volumetric ice at the start of the step (-)
    mLayerDepth          => prog_data%var(iLookPROG%mLayerDepth)%dat            ) ! intent(in):    [dp(:)] depth of each layer (m)
    dSoilAdv_dCanLiq = 0._rkind
+   scalarRunoffMatHeat = 0._rkind; dSoilAdv_dqMat(:) = 0._rkind; tSurf = Tfreeze
+   ! on upland soil thawed above frozen ground the surface runoff runs through the thawed layers, fixed from the start-of-step ice
+   kMat = 0
+   if(domType==upland .and. nLake==0)then
+     kMat = nSoil
+     do kLayer=1,nSoil
+       if(mLayerVolFracIce(nSnow+kLayer)>0._rkind)then; kMat = kLayer-1; exit; end if
+     end do
+     if(kMat==nSoil) kMat = 0 ! no frozen ground beneath
+   end if
+   qMat = merge(max(scalarSurfaceRunoff, 0._rkind), 0._rkind, kMat>0)
    mLayerSoilAdvNrgFlux(:) = 0._rkind; dSoilAdv_dTemp(:) = 0._rkind; dSoilAdv_dTempAbove(:) = 0._rkind; dSoilAdv_dTempBelow(:) = 0._rkind
    dSoilAdv_dNet(:) = 0._rkind; dSoilAdv_dqAbove(:) = 0._rkind; dSoilAdv_dqBelow(:) = 0._rkind
    do kLayer=1,nSoil
@@ -548,18 +567,29 @@ contains
        else if(nGlce>0)then
          tBelow = Tfreeze
        end if
-       if(kLayer==1) iLayerAdvectiveFlux(nSnow+nLake) = iden_water*Cp_water*(qDown*(tAbove - Tfreeze) + (iLayerLiqFluxSoil(0) - qDown)*(T - Tfreeze))
-       iLayerAdvectiveFlux(nSnow+nLake+kLayer) = iden_water*Cp_water*(max(iLayerLiqFluxSoil(kLayer),0._rkind)*(T - Tfreeze) - qUp*(tBelow - Tfreeze))
+       qThru = merge(qMat, 0._rkind, kLayer<=kMat)
+       if(kLayer==1) iLayerAdvectiveFlux(nSnow+nLake) = iden_water*Cp_water*((qDown + qThru)*(tAbove - Tfreeze) + (iLayerLiqFluxSoil(0) - qDown)*(T - Tfreeze))
+       iLayerAdvectiveFlux(nSnow+nLake+kLayer) = iden_water*Cp_water*((max(iLayerLiqFluxSoil(kLayer),0._rkind) + merge(qThru, 0._rkind, kLayer<kMat))*(T - Tfreeze) &
+                                                                       - qUp*(tBelow - Tfreeze))
        mLayerSoilAdvNrgFlux(kLayer) = scale*(qDown*(tAbove - T) + qUp*(tBelow - T))
        dSoilAdv_dTemp(kLayer)       = -scale*(qDown + qUp)
        dSoilAdv_dTempAbove(kLayer)  =  scale*qDown*dTAbove
        dSoilAdv_dTempBelow(kLayer)  =  scale*qUp*dTBelow
        if(qDown>0._rkind) dSoilAdv_dqAbove(kLayer) =  scale*(tAbove - T)
        if(qUp  >0._rkind) dSoilAdv_dqBelow(kLayer) = -scale*(tBelow - T)
+       ! the surface runoff takes each thawed layer's temperature in turn and leaves from the lowest, over the frozen ground
+       if(kLayer<=kMat)then
+         mLayerSoilAdvNrgFlux(kLayer) = mLayerSoilAdvNrgFlux(kLayer) + scale*qThru*(tAbove - T)
+         dSoilAdv_dTemp(kLayer)       = dSoilAdv_dTemp(kLayer) - scale*qThru
+         dSoilAdv_dTempAbove(kLayer)  = dSoilAdv_dTempAbove(kLayer) + scale*qThru*dTAbove
+         dSoilAdv_dqMat(kLayer)       = scale*(tAbove - T)
+         if(kLayer==1) tSurf = tAbove
+         if(kLayer==kMat) scalarRunoffMatHeat = iden_water*Cp_water*qThru*(T - tSurf)
+       end if
        ! canopy drip onto bare soil changes the infiltration rate and the mix of water temperatures
        if(kLayer==1 .and. nSnow+nLake==0 .and. ixVegHyd/=integerMissing)then
          if(ixSoilOnlyHyd(1)/=integerMissing) dSoilAdv_dCanLiq = dSoilAdv_dqAbove(1)*scalarSoilControl*scalarCanopyLiqDeriv/iden_water
-         if(sfcWater>0._rkind) dSoilAdv_dCanLiq = dSoilAdv_dCanLiq + scale*qDown*( (max(scalarTwetbulb,Tfreeze) - tAbove)*scalarThroughfallRainDeriv &
+         if(sfcWater>0._rkind) dSoilAdv_dCanLiq = dSoilAdv_dCanLiq + scale*(qDown + qThru)*( (max(scalarTwetbulb,Tfreeze) - tAbove)*scalarThroughfallRainDeriv &
                                                                                  + (max(scalarCanopyTempTrial,Tfreeze) - tAbove)*scalarCanopyLiqDrainageDeriv )/sfcWater
        end if
        ! water stored in the layer, only where its water is solved together with its energy
