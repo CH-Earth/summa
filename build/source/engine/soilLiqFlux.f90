@@ -598,7 +598,6 @@ subroutine diagv_node(in_diagv_node,out_diagv_node)
   USE soil_utils_module,only:hydCond_psi          ! compute hydraulic conductivity as a function of matric head
   USE soil_utils_module,only:hydCondMP_liq        ! compute hydraulic conductivity of macropores as a function of volumetric liquid water content
   USE soil_utils_module,only:dTheta_dPsi          ! compute derivative of the soil moisture characteristic w.r.t. psi (m-1)
-  USE soil_utils_module,only:dPsi_dTheta          ! compute derivative of the soil moisture characteristic w.r.t. theta (m)
   USE soil_utils_module,only:dHydCond_dPsi        ! compute derivative in hydraulic conductivity w.r.t. matric head (s-1)
   USE soil_utils_module,only:dIceImpede_dTemp     ! compute the derivative in the ice impedance factor w.r.t. temperature (K-1)
   USE soil_utils_module,only:dVolFracTot_dPsi     ! derivative of the smoothed retention curve w.r.t. matric head (m-1)
@@ -668,7 +667,6 @@ contains
    theta_sat => in_diagv_node % theta_sat, & ! soil porosity (-)
    theta_res => in_diagv_node % theta_res, & ! soil residual volumetric water content (-)
    ! output: derivative in the soil water characteristic
-   scalardPsi_dTheta => out_diagv_node % scalardPsi_dTheta, & ! derivative in the soil water characteristic
    scalardTheta_dPsi => out_diagv_node % scalardTheta_dPsi, & ! derivative in the soil water characteristic
    ! output: error control
    err     => out_diagv_node % err    , & ! error code
@@ -676,7 +674,6 @@ contains
   &)
 
    scalardTheta_dPsi = dTheta_dPsi(scalarMatricHeadLiqTrial,vGn_alpha,theta_res,theta_sat,vGn_n,vGn_m)
-   scalardPsi_dTheta = dPsi_dTheta(scalarVolFracLiqTrial,vGn_alpha,theta_res,theta_sat,vGn_n,vGn_m)
 
   end associate
  end subroutine update_diagv_node_characteristic_derivatives

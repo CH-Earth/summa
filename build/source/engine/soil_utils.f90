@@ -66,6 +66,11 @@ public::LogSumExp
 public::SoftArgMax
 real(rkind),parameter :: kBlendHead=1.e-3_rkind ! matric head below saturation over which hydraulic conductivity blends to k_sat (m)
 real(rkind),parameter :: psiSmooth=1.e-2_rkind  ! width of the smooth min(psi,0) that total water and the critical temperature see (m)
+! van Genuchten terms of the last nMemo arguments, per thread: alpha*psi, n, m, (alpha*psi)**(n-1), (1 + (alpha*psi)**n)**(-m)
+integer(i4b),parameter :: nMemo=16
+real(rkind),save       :: memo(5,nMemo)=-1._rkind
+integer(i4b),save      :: iMemo=0
+!$omp threadprivate(memo, iMemo)
 
 contains
 
@@ -259,8 +264,7 @@ function hydCond_psi(psi,k_sat,alpha,n,m)
   if (psi >= 0._rkind) then
     hydCond_psi = k_sat
   else
-    xn1 = (psi*alpha)**(n-1._rkind)
-    sm  = (1._rkind + xn1*psi*alpha)**(-m)
+    call vgTerms(psi*alpha,n,m,xn1,sm)
     orig_val = k_sat * (1._rkind - xn1*sm)**2_i4b * sqrt(sm)
     if (psi < -kBlendHead) then
       hydCond_psi = orig_val
@@ -285,13 +289,37 @@ function volFracLiq(psi,alpha,theta_res,theta_sat,n,m)
   real(rkind),intent(in) :: n           ! vGn "n" parameter (-)
   real(rkind),intent(in) :: m           ! vGn "m" parameter (-)
   real(rkind)            :: volFracLiq  ! volumetric liquid water content (-)
+  real(rkind)            :: xn1, sm     ! (alpha psi)**(n-1) and (1 + (alpha psi)**n)**(-m)
 
   if(psi<0._rkind)then
-    volFracLiq = theta_res + (theta_sat - theta_res)*(1._rkind + (alpha*psi)**n)**(-m)
+    call vgTerms(psi*alpha,n,m,xn1,sm)
+    volFracLiq = theta_res + (theta_sat - theta_res)*sm
   else
     volFracLiq = theta_sat
   end if
 end function volFracLiq
+
+
+! ******************************************************************************************************************************
+! private subroutine vgTerms: (alpha psi)**(n-1) and (1 + (alpha psi)**n)**(-m) for alpha psi >= 0, reused for repeated arguments
+! ******************************************************************************************************************************
+subroutine vgTerms(ap,n,m,xn1,sm)
+  implicit none
+  real(rkind),intent(in)  :: ap       ! alpha*psi (-)
+  real(rkind),intent(in)  :: n, m     ! vGn "n" and "m" parameters (-)
+  real(rkind),intent(out) :: xn1      ! ap**(n-1) (-)
+  real(rkind),intent(out) :: sm       ! (1 + ap**n)**(-m) (-)
+  integer(i4b)            :: i
+  do i=1,nMemo
+    if(memo(1,i)==ap .and. memo(2,i)==n .and. memo(3,i)==m)then
+      xn1 = memo(4,i); sm = memo(5,i); return
+    end if
+  end do
+  xn1 = ap**(n-1._rkind)
+  sm  = (1._rkind + xn1*ap)**(-m)
+  iMemo = mod(iMemo,nMemo) + 1
+  memo(:,iMemo) = [ap, n, m, xn1, sm]
+end subroutine vgTerms
 
 
 ! ******************************************************************************************************************************
@@ -335,12 +363,12 @@ function dTheta_dPsi(psi,alpha,theta_res,theta_sat,n,m)
   real(rkind),intent(in) :: m           ! vGn "m" parameter (-)
   real(rkind)            :: dTheta_dPsi ! derivative of the soil water characteristic (m-1)
   real(rkind)            :: xn1         ! (alpha psi)**(n-1)
-  real(rkind)            :: s           ! 1 + (alpha psi)**n
+  real(rkind)            :: s, sm       ! 1 + (alpha psi)**n and s**(-m)
 
   if(psi<=0._rkind)then
-    xn1 = (psi*alpha)**(n-1._rkind)
+    call vgTerms(psi*alpha,n,m,xn1,sm)
     s   = 1._rkind + xn1*psi*alpha
-    dTheta_dPsi = (theta_sat-theta_res) * (-m*s**(-m)/s) * n*xn1 * alpha
+    dTheta_dPsi = (theta_sat-theta_res) * (-m*sm/s) * n*xn1 * alpha
     if(abs(dTheta_dPsi) < epsilon(psi)) dTheta_dPsi = epsilon(psi) ! use to avoid division by zero if divide by dTheta_dPsi
   else
     dTheta_dPsi = epsilon(psi) ! use to avoid division by zero if divide by dTheta_dPsi
@@ -419,9 +447,8 @@ function dHydCond_dPsi(psi,k_sat,alpha,n,m)
     dHydCond_dPsi = 0._rkind
   else
     ! compute the derivative for the numerator (original Van Genuchten form)
-    f_x1 = (psi*alpha)**(n - 1._rkind)
+    call vgTerms(psi*alpha,n,m,f_x1,f_x2)
     xs   = 1._rkind + f_x1*psi*alpha
-    f_x2 = xs**(-m)
     d_x1 = alpha * (n - 1._rkind)*f_x1/(psi*alpha)
     d_x2 = alpha * n*f_x1 * (-m)*f_x2/xs
     f_nm = (1._rkind - f_x1*f_x2)**2_i4b
@@ -494,14 +521,14 @@ function dTheta_dTk(Tk,theta_res,theta_sat,alpha,n,m)
   ! local variables
   real(rkind)            :: kappa         ! constant (m K-1)
   real(rkind)            :: xtemp         ! alpha*kappa*(Tk-Tfreeze) -- dimensionless variable (used more than once)
-  real(rkind)            :: xn1           ! xtemp**(n-1)
+  real(rkind)            :: xn1, sm       ! xtemp**(n-1) and (1 + xtemp**n)**(-m)
   ! compute kappa (m K-1)
   kappa =  LH_fus/(gravity*Tfreeze)    ! NOTE: J = kg m2 s-2
   ! define a tempory variable that is used more than once (-)
-  xtemp = alpha*kappa*(Tk-Tfreeze)
+  xtemp = (kappa*(Tk-Tfreeze))*alpha
   ! differentiate the freezing curve w.r.t. temperature -- making use of the chain rule
-  xn1 = xtemp**(n - 1._rkind)
-  dTheta_dTk = (alpha*kappa) * n*xn1 * (-m)*(1._rkind + xn1*xtemp)**(-m - 1._rkind) * (theta_sat - theta_res)
+  call vgTerms(xtemp,n,m,xn1,sm)
+  dTheta_dTk = (alpha*kappa) * n*xn1 * (-m)*sm/(1._rkind + xn1*xtemp) * (theta_sat - theta_res)
 end function dTheta_dTk
 
 
