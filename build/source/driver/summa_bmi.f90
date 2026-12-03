@@ -105,7 +105,6 @@ module summabmi
   type :: summa_model
      integer(i4b)                       :: timeStep = 0                      ! index of model time step
      type(summa1_type_dec), allocatable :: summa1_struc(:)                   ! master summa data structure
-#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
      type(model_options)                :: model_decisions(maxvarDecisions)  ! the model decisions, could change if different decisions for different GRUs
      character(len=256)                 :: fileout, output_fileSuffix        ! output filename and suffix
      logical(lgt),dimension(maxvarFreq) :: outFreq                           ! true if the output frequency is desired
@@ -135,9 +134,11 @@ module summabmi
      real(rkind)                        :: elapsedRestart                    ! elapsed time to read restart data
      real(rkind)                        :: elapsedRead                       ! elapsed time for the forcing data read
      real(rkind)                        :: elapsedWrite                      ! elapsed time for the stats/write
-#endif
      real(rkind)                        :: elapsedPhysics = 0._rkind         ! elapsed time for the physics (s)
      real(rkind)                        :: elapsedUpdateArea = 0._rkind      ! elapsed time for glacier and wetland area updates (s)
+
+     ! Keep returned BMI pointers valid between calls without sharing buffers
+     ! across instances.
      real, pointer                      :: ptr_buffer(:) => null()           ! instance-owned real BMI pointer buffer
      integer, pointer                   :: iptr_buffer => null()             ! instance-owned integer BMI pointer buffer
   end type summa_model
@@ -232,6 +233,9 @@ module summabmi
   integer, parameter :: output_item_count = 17
   character (len=BMI_MAX_VAR_NAME), target,dimension(input_item_count)  :: input_items
   character (len=BMI_MAX_VAR_NAME), target,dimension(output_item_count) :: output_items
+
+  ! Initialize the shared BMI variable names once so concurrent queries can return
+  ! the lists without writing to shared arrays.
   data input_items(1) /'atmosphere_water__precipitation_mass_flux'/
   data input_items(2) /'land_surface_air__temperature'/
   data input_items(3) /'atmosphere_air_water~vapor__relative_saturation'/
@@ -261,8 +265,10 @@ module summabmi
   data output_items(15) /'land_surface_energy~net~total__energy_flux'/
   data output_items(16) /'land_surface_water__baseflow_volume_flux'/
   data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/
+
   integer(i4b)        :: live_models = 0         ! initialized BMI instances sharing snow tables
   character(len=1024) :: case_file_manager = ''  ! file-manager path for the process's BMI case
+
   ! ---------------------------------------------------------------------------------------
   contains
 
@@ -301,12 +307,14 @@ module summabmi
        close(fu)
        if(rc/=0) return
        config%control_file = trim(file_manager)
+
 #if defined(NGEN_FORCING_ACTIVE) && defined(NGEN_OUTPUT_ACTIVE)
        ! A different case could overwrite settings shared by initialized GRUs.
        if(len_trim(case_file_manager)>0)then
          if(trim(file_manager)/=trim(case_file_manager)) return
        endif
 #endif
+
        startGRU = attrib_file_HRU_order
        ixRestart_str = trim(restart_print_freq)
        select case (ixRestart_str)
@@ -378,8 +386,7 @@ module summabmi
      case_file_manager = trim(file_manager)
 #endif
 
-#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
-     ! Native I/O stores module state between calls.
+     ! get global variables that are constants throughout the model simulation
      this%model%model_decisions = model_decisions
      this%model%output_fileSuffix = output_fileSuffix
      this%model%maxLayers = maxLayers
@@ -416,7 +423,6 @@ module summabmi
      this%model%nHRUrun = nHRUrun
      this%model%nGRUrun = nGRUrun
      this%model%maxDOM = maxDOM
-#endif
      this%model%timeStep = 1
      bmi_status = BMI_SUCCESS
    end function summa_bmi_initialize
@@ -528,6 +534,7 @@ module summabmi
      nativeFracJulDay = fracJulDay
      nativeYearLength = yearLength
 #endif
+
      ! write the model output
      if(.not.ngen_output_active)then
        call summa_writeOutputFiles(this%model%timeStep, this%model%summa1_struc(n), err, message)
@@ -544,9 +551,8 @@ module summabmi
 #endif
      endif
 
-     this%model%timeStep = this%model%timeStep + 1
-#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
      ! update global variables that change during the model simulation
+     this%model%timeStep = this%model%timeStep + 1
      this%model%fileout = fileout
      this%model%ncid = ncid
      this%model%nHRUrun = nHRUrun
@@ -566,7 +572,6 @@ module summabmi
      this%model%oldTime = oldTime
      this%model%elapsedRead = elapsedRead
      this%model%elapsedWrite = elapsedWrite
-#endif
      bmi_status = BMI_SUCCESS
    end function summa_update
 
@@ -601,29 +606,37 @@ module summabmi
      integer :: bmi_status
 
 #if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
-     ! get global variables that change during the model simulation
-     ncid = this%model%ncid
-     elapsedInit = this%model%elapsedInit
-     elapsedSetup = this%model%elapsedSetup
-     elapsedRestart = this%model%elapsedRestart
-     elapsedRead = this%model%elapsedRead
-     elapsedWrite = this%model%elapsedWrite
-     elapsedPhysics = this%model%elapsedPhysics
-     elapsedUpdateArea = this%model%elapsedUpdateArea
+     ! Initialization can fail before the native I/O file IDs and timing fields are saved.
+     ! Only restore those fields and close output files after successful initialization,
+     ! indicated by timeStep > 0.
+     if(this%model%timeStep>0)then
+       ! get global variables that change during the model simulation
+       ncid = this%model%ncid
+       elapsedInit = this%model%elapsedInit
+       elapsedSetup = this%model%elapsedSetup
+       elapsedRestart = this%model%elapsedRestart
+       elapsedRead = this%model%elapsedRead
+       elapsedWrite = this%model%elapsedWrite
+       elapsedPhysics = this%model%elapsedPhysics
+       elapsedUpdateArea = this%model%elapsedUpdateArea
 
-     ! halt=.false. so this returns. A BMI finalize must hand control back to the host 
-     call stop_program(0, 'finished simulation successfully.', halt=.false.)
-     ! to prevent exiting before HDF5 has closed
-     call sleep(2)
+       ! halt=.false. so this returns. A BMI finalize must hand control back to the host
+       call stop_program(0, 'finished simulation successfully.', halt=.false.)
+       ! to prevent exiting before HDF5 has closed
+       call sleep(2)
+     endif
 #endif
+
      ! Release only this GRU's data while other instances may still be advancing.
      if(allocated(this%model%summa1_struc)) deallocate(this%model%summa1_struc)
      if(associated(this%model%ptr_buffer)) deallocate(this%model%ptr_buffer)
      if(associated(this%model%iptr_buffer)) deallocate(this%model%iptr_buffer)
+
      !$omp critical(summa_bmi_finalize)
      if(this%model%timeStep>0) live_models = live_models - 1
      if(live_models==0) call T2H_lookup_reset()
      !$omp end critical(summa_bmi_finalize)
+
      this%model%timeStep = 0
      bmi_status = BMI_SUCCESS
    end function summa_finalize

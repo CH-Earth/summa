@@ -339,6 +339,7 @@ contains
  character(len=512)                :: cmessage           ! error message from calendar conversion
 
  message = 'setForcingCalendar/'
+
  ! compute the julian day at the start of the year
  call compjulday(time_data(iLookTIME%iyyy),           & ! input  = year
                  1, 1, 1, 1, 0._rkind,                & ! input  = month, day, hour, minute, second
