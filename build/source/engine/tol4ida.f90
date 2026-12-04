@@ -19,6 +19,9 @@ USE globalData,only:iname_lmpLayer   ! named variable defining the liquid matric
 
 ! metadata for information in the data structures
 USE globalData,only:indx_meta       ! metadata for the variables in the index structure
+USE globalData,only:model_decisions ! model decision structure
+USE var_lookup,only:iLookDECISIONS  ! named variables for elements of the decision structure
+USE mDecisions_module,only:closedForm ! temperature, not enthalpy, is the energy state
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
@@ -156,6 +159,7 @@ subroutine popTol4ida(&
     mLayerVolFracLiq    => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat          ,& ! intent(in) : [dp(:)]  volumetric fraction of liquid water (-)
     mLayerMatricHead    => prog_data%var(iLookPROG%mLayerMatricHead)%dat          ,& ! intent(in) : [dp(:)]  matric head (m)
     mLayerMatricHeadLiq => diag_data%var(iLookDIAG%mLayerMatricHeadLiq)%dat       ,& ! intent(in) : [dp(:)]  matric potential of liquid water (m)
+    mLayerVolHtCapBulk  => diag_data%var(iLookDIAG%mLayerVolHtCapBulk)%dat        ,& ! intent(in) : [dp(:)]  volumetric heat capacity of each layer (J m-3 K-1)
     ! model state variables for the aquifer
     scalarAquiferStorage=> prog_data%var(iLookPROG%scalarAquiferStorage)%dat(1)   ,& ! intent(in) : [dp]     storage of water in the aquifer (m)
     ! indices defining specific model states
@@ -234,8 +238,13 @@ subroutine popTol4ida(&
       do iLayer=1,nLayers   ! (loop through non-missing energy state variables in the layer domains)
         if(ixSnLaSoGlNrg(iLayer)==integerMissing) cycle
         ixStateSubset            = ixSnLaSoGlNrg(iLayer)  ! index within the state vector
-        absTol(ixStateSubset)  = absTolTempSoilSnow    ! transfer temperature from a layer to the state vector
-        relTol(ixStateSubset)  = relTolTempSoilSnow
+        if (model_decisions(iLookDECISIONS%nrgConserv)%iDecision==closedForm) then
+          absTol(ixStateSubset) = absTolTempSoilSnow    ! transfer temperature from a layer to the state vector
+          relTol(ixStateSubset) = relTolTempSoilSnow
+        else ! enthalpy has an arbitrary zero: use the temperature tolerance (K) times the layer heat capacity
+          absTol(ixStateSubset) = (absTolTempSoilSnow + relTolTempSoilSnow*mLayerTemp(iLayer))*merge(mLayerVolHtCapBulk(iLayer), 2.e6_rkind, mLayerVolHtCapBulk(iLayer)>0._rkind)
+          relTol(ixStateSubset) = 0._rkind
+        end if
         tolFlag(ixStateSubset) = .true.                 ! flag to denote that tolerances are populated
       end do  ! looping through non-missing energy state variables in the layer domains
     endif

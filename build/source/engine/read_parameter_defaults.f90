@@ -194,7 +194,7 @@ contains
  integer(i4b), dimension(7)             :: relTol_paramIndx = [iLookPARAM%relTolTempCas, iLookPARAM%relTolTempVeg, iLookPARAM%relTolWatVeg, &
                                                                iLookPARAM%relTolTempSoilSnow, iLookPARAM%relTolWatSnow, iLookPARAM%relTolMatric, &
                                                                iLookPARAM%relTolAquifr]
- integer(i4b), dimension(3)             :: absTolTemp_paramIndx = [iLookPARAM%absTolTempCas, iLookPARAM%absTolTempVeg, iLookPARAM%absTolTempSoilSnow]
+ integer(i4b), dimension(2)             :: absTolTemp_paramIndx = [iLookPARAM%absTolTempCas, iLookPARAM%absTolTempVeg]
  integer(i4b), dimension(4)             :: absTolWat_paramIndx =  [iLookPARAM%absTolWatVeg, iLookPARAM%absTolWatSnow, iLookPARAM%absTolMatric, &
                                                                    iLookPARAM%absTolAquifr]
  
@@ -211,6 +211,10 @@ contains
       parFallback(absTolTemp_paramIndx(i))%default_val = default_absTol*absEnergyFac ! scale by absolute energy multiplier
     end if
   end do
+  ! layer energy tolerance is in K for every energy state; tol4ida converts it for enthalpy
+  if (parFallback(iLookPARAM%absTolTempSoilSnow)%default_val < 0.99_rkind*realMissing) then
+    parFallback(iLookPARAM%absTolTempSoilSnow)%default_val = default_absTol*1.e2_rkind
+  end if
   do i = 1, size(absTolWat_paramIndx)
     if (parFallback(absTolWat_paramIndx(i))%default_val < 0.99_rkind*realMissing) then
       parFallback(absTolWat_paramIndx(i))%default_val = default_absTol

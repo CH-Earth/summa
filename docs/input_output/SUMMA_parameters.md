@@ -176,8 +176,8 @@ These are the spatially constant, HRU-level parameters set in the [local paramet
 | `absTolTempVeg` | IDA absolute error tolerance for vegitation temp state var | - |
 | `relTolWatVeg` | IDA relative error tolerance for vegitation hydrology | - |
 | `absTolWatVeg` | IDA absolute error tolerance for vegitation hydrology | - |
-| `relTolTempSoilSnow` | IDA relative error tolerance for layers energy | - |
-| `absTolTempSoilSnow` | IDA absolute error tolerance for layers energy | - |
+| `relTolTempSoilSnow` | IDA relative error tolerance for layers energy; with an enthalpy state, times the layer temperature and added to `absTolTempSoilSnow` | - |
+| `absTolTempSoilSnow` | IDA absolute error tolerance for layers energy; with an enthalpy state, the tolerance is this times the layer heat capacity | K |
 | `relTolWatSnow` | IDA relative error tolerance for snow hydrology | - |
 | `absTolWatSnow` | IDA absolute error tolerance for snow hydrology | - |
 | `relTolMatric` | IDA relative error tolerance for matric head | - |
