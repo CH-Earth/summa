@@ -719,7 +719,6 @@ subroutine summaSolv4ida(&
                                     netFails, qLast, qCur, hInitUsed, hLast, &
                                     hCur, tCur)
     
-    diag_data%var(iLookDIAG%numSteps)%dat(1) = nStepsSun(1)
     diag_data%var(iLookDIAG%numResEvals)%dat(1) = nREvals(1)
     diag_data%var(iLookDIAG%numLinSolvSetups)%dat(1) = nLinSetups(1)
     diag_data%var(iLookDIAG%numErrTestFails)%dat(1) = netFails(1)

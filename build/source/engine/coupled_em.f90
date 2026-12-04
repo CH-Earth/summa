@@ -208,6 +208,7 @@ subroutine coupled_em(&
   integer(i4b)                         :: nLayers                  ! total number of layers
   integer(i4b)                         :: nState                   ! total number of state variables
   real(rkind)                          :: dtSave                   ! length of last input model whole sub-step (seconds)
+  real(rkind)                          :: numStepsSave             ! solver steps counted before the coupled step (-)
   real(rkind)                          :: dt_sub                   ! length of model sub-step (seconds)
   real(rkind)                          :: dt_wght                  ! weight applied to model sub-step (dt_sub/data_step)
   real(rkind)                          :: lyr_wght                 ! weight applied to domain layer (layer_depth/domain_depth)
@@ -1106,6 +1107,7 @@ subroutine coupled_em(&
       ! ----------------------------
       ! save input step
       dtSave = whole_step
+      numStepsSave = diag_data%var(iLookDIAG%numSteps)%dat(1)
 
       ! get the new solution
       call opSplittin(&
@@ -1155,6 +1157,7 @@ subroutine coupled_em(&
       if(stepFailure)then
         ! halve whole_step, for more frequent outer loop updates
         whole_step = dtSave/2._rkind
+        diag_data%var(iLookDIAG%numSteps)%dat(1) = numStepsSave ! failed attempt's steps are not counted
         ! check that the step is not tiny
         if(whole_step < minstep)then
           print*, 'ixSolution', ixSolution
@@ -2128,6 +2131,7 @@ contains
   averageGlceSublimation= 0._rkind ! mean sublimation from the glacier ice surface
 
   diag_data%var(iLookDIAG%meanStepSize)%dat(1) = 0._rkind ! mean step size over data_step
+  diag_data%var(iLookDIAG%numSteps)%dat(1)     = 0._rkind ! accepted solver steps over data_step
 
   ! Need mean soil compression for balance checks but it is not in flux structure so handle differently 
   !  This will be a problem if nSoil changes (currently not possible)-- then might need to not keep the average
