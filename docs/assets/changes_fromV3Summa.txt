@@ -352,3 +352,4 @@ AFTER tag of v4.0.0-exp-Sundials
 -101) Surface runoff on soil thawed above frozen ground runs through the thawed layers and leaves at the lowest one's temperature, their heat exchanged; other columns unchanged, commit 89833698 Dec 3, 2026
  102) read_trial_parameters.f90 reads per-layer parameters with a domain dimension (dom, depth, hru), commit 4a69a0fd Dec 2, 2026
 -103) groundwatr.f90 lateral soil flow on a constant conductivity profile: each layer drains at its own macropore conductivity; uniform columns unchanged, commit f0633dc2 Dec 2, 2026
+-104) soilLiqFlux.f90 frozen area from the root-zone ice capping the surface; ice under a thawed layer (permafrost) no longer seals the ground, commit 7f3a10b3 Dec 4, 2026
