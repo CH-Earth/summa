@@ -109,7 +109,7 @@ integer(i4b),parameter  :: nWork=32                   ! number of sets kept per 
 type :: coupled_em_work
   integer(i4b)      :: nLayers(4)=-1                   ! snow, lake, soil and glacier ice layers the set was allocated for
   integer(i8b)      :: lastUse=0                       ! call count at the last use of the set
-  type(var_ilength) :: indx_temp,indx_temp0
+  type(var_ilength) :: indx_temp
   type(var_dlength) :: prog_temp,diag_temp,flux_mean,flux_inner
 end type coupled_em_work
 type(coupled_em_work),target :: work(nWork)           ! cached sets
@@ -243,7 +243,6 @@ subroutine coupled_em(&
   logical(lgt),parameter               :: backwardsCompatibility=.false.  ! flag to denote a desire to ensure backwards compatibility with previous branches
   logical(lgt)                         :: checkMassBalance_ds      ! flag to check the mass balance over the data step
   type(var_ilength),pointer            :: indx_temp                ! temporary model index variables saved only on outer loop
-  type(var_ilength),pointer            :: indx_temp0               ! temporary model index variables saved every time
   type(var_dlength),pointer            :: prog_temp                ! temporary model prognostic variables
   type(var_dlength),pointer            :: diag_temp                ! temporary model diagnostic variables
   real(rkind),allocatable              :: mLayerVolFracIceInit(:)  ! initial vector for volumetric fraction of ice (-)
@@ -391,7 +390,7 @@ subroutine coupled_em(&
       work(iWork)%nLayers = -1
     end if
     work(iWork)%lastUse = nWorkCall
-    indx_temp => work(iWork)%indx_temp; indx_temp0 => work(iWork)%indx_temp0; prog_temp => work(iWork)%prog_temp
+    indx_temp => work(iWork)%indx_temp; prog_temp => work(iWork)%prog_temp
     diag_temp => work(iWork)%diag_temp; flux_mean => work(iWork)%flux_mean; flux_inner => work(iWork)%flux_inner
 
     ! create temporary data structures for prognostic variables
@@ -404,7 +403,6 @@ subroutine coupled_em(&
 
     ! create temporary data structures for index variables
     call resizeData(indx_meta(:),indx_data,indx_temp,err=err,message=cmessage)
-    call resizeData(indx_meta(:),indx_data,indx_temp0,err=err,message=cmessage)
     if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
 
     ! allocate space for the local fluxes unless the set already holds them
@@ -780,12 +778,6 @@ subroutine coupled_em(&
       if(stepFailure)then ! resize temp to current data, later in code current data is set to lastInnerStep data
         call resizeData(indx_meta(:),indx_temp,indx_data,err=err,message=cmessage)
         if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
-      else ! resize current data to temp0, temp0 is saved for next run
-        call resizeData(indx_meta(:),indx_data,indx_temp0,err=err,message=cmessage)
-        if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
-        do iVar=1,size(indx_data%var)
-          indx_temp0%var(iVar)%dat(:) = indx_data%var(iVar)%dat(:)
-        end do
       endif
 
       ! check if on outer loop, always do outer if after failed step and on then on reduced whole_step
