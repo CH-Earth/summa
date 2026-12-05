@@ -1521,7 +1521,8 @@ subroutine update_volFracLiq_derivatives
    err     => out_surfaceFlux % err    , & ! error code
    message => out_surfaceFlux % message  & ! error message
   &)
-   availCapacity = theta_sat*rootingDepth - rootZoneIce
+   ! account for cases where the rooting depth > soil depth (i.e., roots in the aquifer)
+   availCapacity = theta_sat*min(rootingDepth,total_soil_depth) - rootZoneIce
    if (rootZoneLiq > availCapacity+verySmaller) then
      err=20; message=trim(message)//'liquid water in the root zone exceeds capacity'; return_flag=.true.; return
    end if
