@@ -16,3 +16,15 @@ hydrofabric network directly from the domain's `.gpkg` file. For routing the
 same domains with SUMMA's built-in mizuRoute coupling instead (either a
 synthetic network, or the same real hydrofabric network for comparison against
 a t-route run), see [`../test_mizuroute/`](../test_mizuroute/README.md).
+
+## Asynchronous GRU regression test
+
+`test_concurrent_bmi_instances.py` runs two Provo GRUs from one case for 48 hourly updates, first individually and then concurrently with one GRU starting six hours ahead of the other. The test initializes the trailing GRU after the leading GRU has advanced six hours, with all other BMI calls paused during initialization. It compares each hourly runoff value and model time exactly against the corresponding serial reference, overlaps finalization of the leading GRU with an update of the trailing GRU, and finishes the trailing GRU's remaining updates afterward. Both GRUs use the same file manager and model decisions.
+
+Use the SUMMA BMI shared library (`libsummabmi.so` on Linux or `libsummabmi.dylib` on macOS), built with `USE_NEXTGEN=ON`, `USE_OPENMP=ON`, `USE_NGEN_FORCING=ON`, and `USE_NGEN_OUTPUT=ON`, without mizuRoute coupling. The Python environment needs `netCDF4`, which is already listed in `python_env/environment.yml`. It can be run as follows, replacing `/path/to/libsummabmi.dylib` with the actual path to your shared library:
+
+```bash
+OMP_NUM_THREADS=1 python test_concurrent_bmi_instances.py /path/to/libsummabmi.dylib
+```
+
+The Python test driver's threads provide the concurrency; `OMP_NUM_THREADS=1` avoids creating additional OpenMP workers within each GRU update.

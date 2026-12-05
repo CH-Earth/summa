@@ -35,8 +35,6 @@ module summabmi
   USE summa_type, only: summa1_type_dec                       ! master summa data type
   USE summa_type, only: config_info                           ! summa configuration settings
   USE build_options, only: ngen_active, ngen_output_active    ! build-time option flags
-  USE data_types, only: gru2hru_map                           ! mapping between the GRUs and HRUs
-  USE data_types, only: hru2gru_map                           ! mapping between the GRUs and HRUs
   USE data_types, only: model_options                         ! the model decision structure
   USE data_types, only: var_info                              ! metadata for variables in each model structure
   USE data_types, only: extended_info                         ! extended metadata for variables in each model structure  
@@ -106,8 +104,6 @@ module summabmi
   type :: summa_model
      integer(i4b)                       :: timeStep = 0                      ! index of model time step
      type(summa1_type_dec), allocatable :: summa1_struc(:)                   ! master summa data structure
-     type(gru2hru_map), allocatable     :: gru_struc(:)                      ! HRU information for given GRU
-     type(hru2gru_map), allocatable     :: index_map(:)                      ! GRU information for given HRU
      type(model_options)                :: model_decisions(maxvarDecisions)  ! the model decisions, could change if different decisions for different GRUs
      character(len=256)                 :: fileout, output_fileSuffix        ! output filename and suffix
      logical(lgt),dimension(maxvarFreq) :: outFreq                           ! true if the output frequency is desired
@@ -137,7 +133,8 @@ module summabmi
      real(rkind)                        :: elapsedRestart                    ! elapsed time to read restart data
      real(rkind)                        :: elapsedRead                       ! elapsed time for the forcing data read
      real(rkind)                        :: elapsedWrite                      ! elapsed time for the stats/write
-     real(rkind)                        :: elapsedPhysics                    ! elapsed time for the physics
+     real(rkind)                        :: elapsedPhysics = 0._rkind         ! elapsed time for the physics (s)
+     real(rkind)                        :: elapsedUpdateArea = 0._rkind      ! elapsed time for glacier and wetland area updates (s)
 
      ! Keep returned BMI pointers valid between calls without sharing buffers
      ! across instances.
@@ -269,6 +266,7 @@ module summabmi
   data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/
 
   integer(i4b)        :: live_models = 0         ! initialized BMI instances sharing snow tables
+  character(len=1024) :: case_file_manager = ''  ! file-manager path for the process's BMI case
 
   ! ---------------------------------------------------------------------------------------
   contains
@@ -280,38 +278,22 @@ module summabmi
      class (summa_bmi), intent(out) :: this
      character (len=*), intent(in) :: config_file
      ! error control
-     integer(i4b)                       :: err=0                      ! error code
-     character(len=1024)                :: message=''                 ! error message
-     character(len=1024)                :: file_manager
-     character(len=16)                  :: restart_print_freq
-     integer(i4b)                       :: attrib_file_HRU_order
-     character(len=16)                  :: ixRestart_str
+     integer(i4b)                       :: err                        ! error code
+     character(len=1024)                :: message                    ! error message
+     character(len=1024)                :: file_manager               ! file-manager path for the shared case
+     character(len=16)                  :: restart_print_freq         ! requested restart output frequency
+     integer(i4b)                       :: attrib_file_HRU_order      ! selected GRU index in the attributes file
+     character(len=16)                  :: ixRestart_str              ! restart frequency used for option selection
      type(config_info)                  :: config                     ! summa configuration settings
      character(len=64), allocatable     :: param_name(:)              ! parameter overrides (none under BMI)
      real(rkind),       allocatable     :: param_value(:)             ! parameter overrides (none under BMI)
-     integer  :: bmi_status,i,fu,rc
+     integer                            :: bmi_status                 ! BMI return status
+     integer                            :: fu                         ! namelist file unit
+     integer                            :: rc                         ! namelist I/O status
      ! namelist definition
      namelist /parameters/ file_manager, attrib_file_HRU_order, restart_print_freq
 
      bmi_status = BMI_FAILURE
-
-     ! initialize global variables
-     this%model%timeStep = 0
-     fileout = ''
-     output_fileSuffix = ''
-#ifndef NGEN_FORCING_ACTIVE
-     iFile = 1
-     forcingStep = integerMissing
-     forcNcid = integerMissing
-#endif
-     statCounter = 0
-     outputTimeStep = 0
-     resetStats = .true.
-     finalizeStats = .false.
-
-     ! allocate space for the master summa structure
-     allocate(this%model%summa1_struc(n), stat=err)
-     if(err/=0) return
 
      ! if using the BMI interface, there is an argument pointing to the file manager file
      !  then make sure summaFileManagerFile is set before executing initialization
@@ -324,6 +306,14 @@ module summabmi
        close(fu)
        if(rc/=0) return
        config%control_file = trim(file_manager)
+
+#if defined(NGEN_FORCING_ACTIVE) && defined(NGEN_OUTPUT_ACTIVE)
+       ! A different case could overwrite settings shared by initialized GRUs.
+       if(len_trim(case_file_manager)>0)then
+         if(trim(file_manager)/=trim(case_file_manager)) return
+       endif
+#endif
+
        startGRU = attrib_file_HRU_order
        ixRestart_str = trim(restart_print_freq)
        select case (ixRestart_str)
@@ -342,6 +332,24 @@ module summabmi
        config%control_file = trim(config_file)
 #endif
      endif
+
+     ! initialize global variables
+     this%model%timeStep = 0
+     fileout = ''
+     output_fileSuffix = ''
+#ifndef NGEN_FORCING_ACTIVE
+     iFile = 1
+     forcingStep = integerMissing
+     forcNcid = integerMissing
+#endif
+     statCounter = 0
+     outputTimeStep = 0
+     resetStats = .true.
+     finalizeStats = .false.
+
+     ! allocate space for the master summa structure
+     allocate(this%model%summa1_struc(n), stat=err)
+     if(err/=0) return
 
      ! declare and allocate summa data structures and initialize model state to known values
      ! NOTE: BMI has no command line and no TOML file of its own; the control file comes
@@ -377,12 +385,12 @@ module summabmi
      this%model%summa1_struc(n)%gru_struc = gru_struc
      allocate(this%model%ptr_buffer(this%model%summa1_struc(n)%nHRU_local))
      allocate(this%model%iptr_buffer)
-
      live_models = live_models + 1
+#if defined(NGEN_FORCING_ACTIVE) && defined(NGEN_OUTPUT_ACTIVE)
+     case_file_manager = trim(file_manager)
+#endif
 
      ! get global variables that are constants throughout the model simulation
-     this%model%gru_struc = gru_struc
-     this%model%index_map = index_map
      this%model%model_decisions = model_decisions
      this%model%output_fileSuffix = output_fileSuffix
      this%model%maxLayers = maxLayers
@@ -416,6 +424,9 @@ module summabmi
      this%model%elapsedRead = elapsedRead
      this%model%elapsedWrite = elapsedWrite
      this%model%elapsedPhysics = elapsedPhysics
+     this%model%nHRUrun = nHRUrun
+     this%model%nGRUrun = nGRUrun
+     this%model%maxDOM = maxDOM
      this%model%timeStep = 1
      bmi_status = BMI_SUCCESS
    end function summa_bmi_initialize
@@ -424,17 +435,28 @@ module summabmi
    ! * advance model by one time step.
    ! *****************************************************************************
    function summa_update(this) result (bmi_status)
+     USE read_force_module, only: createForcingTimeData, setForcingCalendar ! forcing calendar conversion
+     USE globalData, only: dJulianStart                                     ! simulation start (Julian days)
+     USE globalData, only: nativeFracJulDay => fracJulDay                   ! native forcing's fractional day of year
+     USE globalData, only: nativeYearLength => yearLength                   ! native forcing's year length (days)
+     USE multiconst, only: secprday                                         ! seconds per day (s d-1)
      class (summa_bmi), intent(inout) :: this
      ! error control
-     integer(i4b)                       :: err=0                      ! error code
-     character(len=1024)                :: message=''                 ! error message
-     integer :: bmi_status
+     integer(i4b)                       :: err                        ! error code
+     character(len=1024)                :: message                    ! error message
+     integer                            :: bmi_status                 ! BMI return status
+     integer(i4b)                       :: yearLength                 ! number of days in the current year
+     real(rkind)                        :: fracJulDay                 ! fractional days since the start of the year
+     real(rkind)                        :: currentJulDay              ! Julian day of the current time step (days)
 
      bmi_status = BMI_FAILURE
 
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
+     ! Native I/O restores shared module state. Skip these writes when forcing
+     ! and output are host-managed so GRU instances can update concurrently.
      ! get global variables that are constants throughout the model simulation
-     gru_struc = this%model%gru_struc
-     index_map = this%model%index_map
+     gru_struc = this%model%summa1_struc(n)%gru_struc
+     index_map = this%model%summa1_struc(n)%index_map
      model_decisions = this%model%model_decisions
      output_fileSuffix = this%model%output_fileSuffix
      newOutputFile = this%model%newOutputFile
@@ -474,8 +496,26 @@ module summabmi
      elapsedWrite = this%model%elapsedWrite
      elapsedPhysics = this%model%elapsedPhysics
 
-     ! read model forcing data
+#endif
+
+#ifdef NGEN_FORCING_ACTIVE
+     ! Build the calling GRU's calendar without writing native forcing module state.
+     currentJulDay = dJulianStart + &
+                    (data_step*real(this%model%timeStep-1,dp))/secprday
+     call createForcingTimeData(currentJulDay, this%model%summa1_struc(n)%timeStruct%var, err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
+     call setForcingCalendar(this%model%summa1_struc(n)%timeStruct%var, &
+                            this%model%summa1_struc(n)%forcStruct, &
+                            fracJulDay, yearLength, err, message)
+#else
+     ! Read native forcing and capture its calendar for this physics call.
      call summa_readForcing(this%model%timeStep, this%model%summa1_struc(n), err, message)
+     fracJulDay = nativeFracJulDay
+     yearLength = nativeYearLength
+#endif
      if(err/=0)then
        write(*,'(a)') trim(message)
        return
@@ -486,11 +526,20 @@ module summabmi
        endif
      endif
      ! run the summa physics for one time step
-     call summa_runPhysics(this%model%timeStep, this%model%summa1_struc(n), err, message)
+     call summa_runPhysics(this%model%timeStep, this%model%summa1_struc(n), &
+                           this%model%summa1_struc(n)%gru_struc, fracJulDay, yearLength, &
+                           this%model%elapsedPhysics, this%model%elapsedUpdateArea, err, message)
      if(err/=0)then
        write(*,'(a)') trim(message)
        return
      endif
+
+#ifndef NGEN_OUTPUT_ACTIVE
+     ! Native output reads the completed GRU mapping and calendar from module state.
+     gru_struc = this%model%summa1_struc(n)%gru_struc
+     nativeFracJulDay = fracJulDay
+     nativeYearLength = yearLength
+#endif
 
      ! write the model output
      if(.not.ngen_output_active)then
@@ -529,7 +578,6 @@ module summabmi
      this%model%oldTime = oldTime
      this%model%elapsedRead = elapsedRead
      this%model%elapsedWrite = elapsedWrite
-     this%model%elapsedPhysics = elapsedPhysics
      bmi_status = BMI_SUCCESS
    end function summa_update
 
@@ -556,13 +604,14 @@ module summabmi
    end function summa_update_until
 
    ! *****************************************************************************
-   ! * successful end (NOTE, NGEN does not call finalize)
+   ! * release a BMI instance
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
      USE convertEnthalpyTemp_module, only: T2H_lookup_reset      ! release shared snow and ice lookup tables
      class (summa_bmi), intent(inout) :: this
      integer :: bmi_status
 
+#if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
      ! Initialization can fail before the native I/O file IDs and timing fields are saved.
      ! Only restore those fields and close output files after successful initialization,
      ! indicated by timeStep > 0.
@@ -581,7 +630,9 @@ module summabmi
        ! to prevent exiting before HDF5 has closed
        call sleep(2)
      endif
+#endif
 
+     ! Release only this GRU's data while other instances may still be advancing.
      if(allocated(this%model%summa1_struc)) deallocate(this%model%summa1_struc)
      if(associated(this%model%ptr_buffer)) deallocate(this%model%ptr_buffer)
      if(associated(this%model%iptr_buffer)) deallocate(this%model%iptr_buffer)
@@ -592,6 +643,7 @@ module summabmi
      if(this%model%timeStep>0) live_models = live_models - 1
      if(live_models==0) call T2H_lookup_reset()
      !$omp end critical(summa_bmi_finalize)
+
      this%model%timeStep = 0
      bmi_status = BMI_SUCCESS
    end function summa_finalize

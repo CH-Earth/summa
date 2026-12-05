@@ -69,9 +69,20 @@ Options default to `OFF`, except `USE_NGEN_FORCING` and `USE_NGEN_OUTPUT`, which
 | `USE_NEXTGEN` | Build the BMI library for the NextGen framework instead of the executables. |
 | `USE_NGEN_FORCING` | With `USE_NEXTGEN=ON`, use framework-supplied forcing. Set to `OFF` to use SUMMA's native NetCDF forcing reader. |
 | `USE_NGEN_OUTPUT` | With `USE_NEXTGEN=ON`, use framework-managed output and skip SUMMA's native output writer. Set to `OFF` to retain native output. |
-| `USE_OPENMP` | Enable Fortran OpenMP, including the existing thread-local solver buffers. |
+| `USE_OPENMP` | Enable Fortran OpenMP, including the existing thread-local solver buffers. Required for concurrent BMI updates. |
 | `USE_OPENWQ` | Build with the OpenWQ water-quality coupler. |
 | `SPECIFY_LAPACK_LINKS` | Take LAPACK flags from the `LIBRARY_LINKS` environment variable rather than detecting them. |
+
+Concurrent updates of GRU instances through BMI with `USE_NEXTGEN=ON` are supported under the following conditions:
+
+- The build must be configured with `USE_OPENMP=ON`, `USE_NGEN_FORCING=ON`, and `USE_NGEN_OUTPUT=ON`. Native forcing or output supports only one active BMI instance per process.
+- Only one case may be run on a given process.
+- The same `file_manager` path string must be used for all instances, since decisions and parameter tables are shared.
+- Each instance must be initialized serially, with no concurrent BMI calls during initialization.
+- Each call on an instance must complete before starting its next call.
+- SUMMA's internal mizuRoute coupling is not supported in concurrent BMI updates as mizuRoute shares its network and routing state across instances.
+
+GRU instances can advance independently and be finalized while others continue running. The shared snow and ice lookup tables are freed when the last instance finalizes. If initialization or an update fails, BMI returns a failure status, and the host can still finalize the affected instance. SUMMA does not undo changes made during a failed update, so retrying that update on the same instance is not supported.
 
 The executable name records the options, so differently configured builds share `bin/` without
 overwriting one another: `summa.exe`, `summa_sundials.exe`, `summa_sundials_mizuroute.exe`, and so
