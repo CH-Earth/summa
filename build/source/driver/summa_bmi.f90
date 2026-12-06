@@ -52,7 +52,6 @@ module summabmi
   USE summa_writeOutput, only: summa_writeOutputFiles         ! used to write the summa output files
   ! utility functions
   USE summa_util, only: stop_program                          ! used to stop the summa program (with errors)
-  USE summa_util, only: handle_err                            ! used to process errors
   ! global data
   USE globalData, only: integerMissing                        ! missing integer
   USE globalData, only: print_step_freq                       ! frequency of printing model output
@@ -105,7 +104,7 @@ module summabmi
 
   ! Define the attributes of the model.
   type :: summa_model
-     integer(i4b)                       :: timeStep                          ! index of model time step
+     integer(i4b)                       :: timeStep = 0                      ! index of model time step
      type(summa1_type_dec), allocatable :: summa1_struc(:)                   ! master summa data structure
      type(gru2hru_map), allocatable     :: gru_struc(:)                      ! HRU information for given GRU
      type(hru2gru_map), allocatable     :: index_map(:)                      ! GRU information for given HRU
@@ -258,6 +257,8 @@ module summabmi
      ! namelist definition
      namelist /parameters/ file_manager, attrib_file_HRU_order, restart_print_freq
 
+     bmi_status = BMI_FAILURE
+
      ! initialize global variables
      this%model%timeStep = 0
      fileout = ''
@@ -274,7 +275,7 @@ module summabmi
 
      ! allocate space for the master summa structure
      allocate(this%model%summa1_struc(n), stat=err)
-     if(err/=0) call stop_program(1, 'problem allocating master summa structure')
+     if(err/=0) return
 
      ! if using the BMI interface, there is an argument pointing to the file manager file
      !  then make sure summaFileManagerFile is set before executing initialization
@@ -282,7 +283,10 @@ module summabmi
 #ifdef NGEN_ACTIVE
        ! with NGEN the argument gives the file manager file as an input parameter in a namelist
        open (action='read', file=config_file, iostat=rc, newunit=fu)
+       if(rc/=0) return
        read (nml=parameters, iostat=rc, unit=fu)
+       close(fu)
+       if(rc/=0) return
        config%control_file = trim(file_manager)
        startGRU = attrib_file_HRU_order
        ixRestart_str = trim(restart_print_freq)
@@ -308,7 +312,10 @@ module summabmi
      !       from the host, set above. getCommandArguments still runs, but it skips parsing
      !       under NextGen and only applies the NextGen run settings.
      call summa_initialize(config, this%model%summa1_struc(n), err, message)
-     call handle_err(err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
 
      ! initialize parameter data structures (e.g. vegetation and soil parameters)
      ! NOTE: BMI has no command line, so there are no parameter overrides to apply.
@@ -316,13 +323,19 @@ module summabmi
      allocate(param_name(0))
      allocate(param_value(0))
      call summa_paramSetup(this%model%summa1_struc(n), param_name, param_value, err=err, message=message)
-     call handle_err(err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
      deallocate(param_name)
      deallocate(param_value)
 
      ! read restart data and reset the model state
      call summa_readRestart(this%model%summa1_struc(n), err, message)
-     call handle_err(err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
 
      ! get global variables that are constants throughout the model simulation
      this%model%gru_struc = gru_struc
@@ -351,7 +364,6 @@ module summabmi
      this%model%forcNcid = forcNcid
 #endif
      ! update global variables in the model structure that change during the model simulation
-     this%model%timeStep = 1
      this%model%oldTime = oldTime
      this%model%outFreq = outFreq
      this%model%ncid = ncid
@@ -361,6 +373,7 @@ module summabmi
      this%model%elapsedRead = elapsedRead
      this%model%elapsedWrite = elapsedWrite
      this%model%elapsedPhysics = elapsedPhysics
+     this%model%timeStep = 1
      bmi_status = BMI_SUCCESS
    end function summa_bmi_initialize
 
@@ -373,6 +386,8 @@ module summabmi
      integer(i4b)                       :: err=0                      ! error code
      character(len=1024)                :: message=''                 ! error message
      integer :: bmi_status
+
+     bmi_status = BMI_FAILURE
 
      ! get global variables that are constants throughout the model simulation
      gru_struc = this%model%gru_struc
@@ -418,7 +433,10 @@ module summabmi
 
      ! read model forcing data
      call summa_readForcing(this%model%timeStep, this%model%summa1_struc(n), err, message)
-     call handle_err(err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
      if(.not.ngen_active)then
        if (mod(this%model%timeStep, print_step_freq) == 0)then
          print *, 'step ---> ', this%model%timeStep
@@ -426,12 +444,18 @@ module summabmi
      endif
      ! run the summa physics for one time step
      call summa_runPhysics(this%model%timeStep, this%model%summa1_struc(n), err, message)
-     call handle_err(err, message)
+     if(err/=0)then
+       write(*,'(a)') trim(message)
+       return
+     endif
 
      ! write the model output
      if(.not.ngen_output_active)then
        call summa_writeOutputFiles(this%model%timeStep, this%model%summa1_struc(n), err, message)
-       call handle_err(err, message)
+       if(err/=0)then
+         write(*,'(a)') trim(message)
+         return
+       endif
 #ifndef NGEN_FORCING_ACTIVE
      else
        ! forcingStep is the time-record index in the native forcing file.
@@ -482,7 +506,8 @@ module summabmi
      end if
      n_steps = nint( (time - current)/data_step ) ! model can only do a full data_step
      do i = 1, n_steps
-       istat = this%update()
+       bmi_status = this%update()
+       if(bmi_status/=BMI_SUCCESS) return
      end do
      bmi_status = BMI_SUCCESS
    end function summa_update_until
@@ -494,19 +519,27 @@ module summabmi
      class (summa_bmi), intent(inout) :: this
      integer :: bmi_status
 
-     ! get global variables that change during the model simulation
-     ncid = this%model%ncid
-     elapsedInit = this%model%elapsedInit
-     elapsedSetup = this%model%elapsedSetup
-     elapsedRestart = this%model%elapsedRestart
-     elapsedRead = this%model%elapsedRead
-     elapsedWrite = this%model%elapsedWrite
-     elapsedPhysics = this%model%elapsedPhysics
+     ! Initialization can fail before the native I/O file IDs and timing fields are saved.
+     ! Only restore those fields and close output files after successful initialization,
+     ! indicated by timeStep > 0.
+     if(this%model%timeStep>0)then
+       ! get global variables that change during the model simulation
+       ncid = this%model%ncid
+       elapsedInit = this%model%elapsedInit
+       elapsedSetup = this%model%elapsedSetup
+       elapsedRestart = this%model%elapsedRestart
+       elapsedRead = this%model%elapsedRead
+       elapsedWrite = this%model%elapsedWrite
+       elapsedPhysics = this%model%elapsedPhysics
 
-     ! halt=.false. so this returns. A BMI finalize must hand control back to the host 
-     call stop_program(0, 'finished simulation successfully.', halt=.false.)
-     ! to prevent exiting before HDF5 has closed
-     call sleep(2)
+       ! halt=.false. so this returns. A BMI finalize must hand control back to the host
+       call stop_program(0, 'finished simulation successfully.', halt=.false.)
+       ! to prevent exiting before HDF5 has closed
+       call sleep(2)
+     endif
+
+     if(allocated(this%model%summa1_struc)) deallocate(this%model%summa1_struc)
+     this%model%timeStep = 0
      bmi_status = BMI_SUCCESS
    end function summa_finalize
 
