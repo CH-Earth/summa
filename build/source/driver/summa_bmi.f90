@@ -235,6 +235,8 @@ module summabmi
   ! stays valid after the call, so these cannot be the callers' own automatic arrays.
   real,    target, allocatable :: ptr_buffer(:)
   integer, target              :: iptr_buffer
+  integer(i4b)        :: live_models = 0         ! initialized BMI instances sharing snow tables
+
   ! ---------------------------------------------------------------------------------------
   contains
 
@@ -323,6 +325,8 @@ module summabmi
      ! read restart data and reset the model state
      call summa_readRestart(this%model%summa1_struc(n), err, message)
      call handle_err(err, message)
+
+     live_models = live_models + 1
 
      ! get global variables that are constants throughout the model simulation
      this%model%gru_struc = gru_struc
@@ -491,6 +495,7 @@ module summabmi
    ! * successful end (NOTE, NGEN does not call finalize)
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
+     USE convertEnthalpyTemp_module, only: T2H_lookup_reset      ! release shared snow and ice lookup tables
      class (summa_bmi), intent(inout) :: this
      integer :: bmi_status
 
@@ -507,6 +512,15 @@ module summabmi
      call stop_program(0, 'finished simulation successfully.', halt=.false.)
      ! to prevent exiting before HDF5 has closed
      call sleep(2)
+
+     ! Serialize the count and table reset so concurrent finalizations cannot
+     ! free lookup tables while another initialized instance still uses them.
+     !$omp critical(summa_bmi_finalize)
+     if(this%model%timeStep>0) live_models = live_models - 1
+     if(live_models==0) call T2H_lookup_reset()
+     !$omp end critical(summa_bmi_finalize)
+
+     this%model%timeStep = 0
      bmi_status = BMI_SUCCESS
    end function summa_finalize
 
