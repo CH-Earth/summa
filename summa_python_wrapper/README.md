@@ -16,8 +16,9 @@ A lightweight Python optimization interface for [SUMMA](https://github.com/CH-Ea
 | L-SHADE | Custom NumPy implementation |
 | CMA-ES | cma |
 | SCE-UA | SPOTPY |
+| Enhanced SCE-UA | sceua (Latin Hypercube Sampling and PCA-based population recovery) |
 
-**Python dependencies:** Python 3.11+, `numpy`, `scipy`, `pymoo`, `cma`, `spotpy`; `mpi4py` is used in supported HPC workflows. Native dependencies include MPI, NetCDF, SUNDIALS and mizuRoute for the tested coupled SUMMA configuration.
+**Python dependencies:** Python 3.11+, `numpy`, `scipy`, `pymoo`, `cma`, `spotpy`, `sceua==0.1.0`; `mpi4py` is used in supported HPC workflows. Native dependencies include MPI, NetCDF, SUNDIALS and mizuRoute for the tested coupled SUMMA configuration.
 
 ## Parallel calibration
 
@@ -36,5 +37,7 @@ Both strategies preserve SUMMA's native calculations, independent run seeds, Net
 ## Development status
 
 The wrapper is under active development and testing before a proposed contribution to the [CH-Earth SUMMA repository](https://github.com/CH-Earth/summa), potentially through a pull request to `develop`.
+
+The enhanced SCE-UA implementation has passed mathematical benchmark tests, including evaluation-budget verification. End-to-end SUMMA calibration experiments are under evaluation.
 
 **It is not yet part of the official SUMMA repository.** NSGA-II is not currently implemented. The pooled Slurm launchers are FIR-specific research examples and require adaptation for other HPC environments.

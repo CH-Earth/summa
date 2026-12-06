@@ -1,6 +1,6 @@
 # SUMMA Python Wrapper — Development and Integration Notes
 
-> **Status:** Draft based on the November 2026 FIR source inventory. This documents what the standalone wrapper **currently contains**, what the installer changes in a compatible SUMMA checkout, and what must be verified before proposing an upstream PR. Older v4.5 documentation is not an authoritative description of the current code.
+> **Status:** Draft based on the November–December 2026 FIR source inventory. This documents what the standalone wrapper **currently contains**, what the installer changes in a compatible SUMMA checkout, and what must be verified before proposing an upstream PR. Older v4.5 documentation is not an authoritative description of the current code.
 
 ## 1. Architecture and responsibility
 
@@ -30,7 +30,8 @@ The Fortran API calls MPI with `MPI_COMM_SELF` for an independent model worker. 
 | `python_wrapper/algorithms/custom_dds.py` | **Required for custom DDS.** Uses `dds_optimiser.py` candidate generator |
 | `python_wrapper/dds_optimiser.py` | **Required for custom DDS.** Existing DDS sampling logic; also supports older workflows |
 | `python_wrapper/algorithms/spotpy_dds.py` | **Required for SPOTPY DDS and SCE-UA.** Shared adapter, selection via `run()` |
-| `python_wrapper/algorithms/sceua.py` | **Required for SCE-UA.** Small forwarding entry point into `spotpy_dds.run("sceua")` |
+| `python_wrapper/algorithms/sceua.py` | **Required for SPOTPY SCE-UA.** Small forwarding entry point into `spotpy_dds.run("sceua")` |
+| `python_wrapper/run_sceua_calibration.py` | **Required for enhanced SCE-UA.** Standalone `sceua` package runner with Latin Hypercube Sampling, PCA-based population recovery and external evaluation-budget control |
 | `python_wrapper/run_de_calibration.py` | **Required for DE.** SciPy differential evolution runner |
 | `python_wrapper/run_adaptive_de_calibration.py` | **Required for SHADE/L-SHADE.** NumPy-based adaptive DE implementation with success-history adaptation and optional linear population reduction |
 | `python_wrapper/run_cmaes_calibration.py` | **Required for CMA-ES.** CMA package runner |
@@ -96,21 +97,31 @@ The exp57 workflow separates scientific configuration, optimizer settings, execu
 
 ### Option A — Pooled Slurm execution (preferred)
 
-The new pooled workflow uses `run_production_pool.sh` and `run_production_pool_worker.sh` to execute independent Python/SUMMA calibrations within one multi-node Slurm allocation.
+The pooled workflow uses `run_production_pool.sh` and `run_production_pool_worker.sh` to execute independent Python/SUMMA calibrations within one multi-node Slurm allocation.
 
-The current configuration requests two nodes, 224 CPU workers (112 per node), and 4 GB per CPU.
+The current configuration requests two nodes, 224 CPU workers (112 per node), and 448 GB of memory per node, equivalent to 4 GB per active worker. Resource requests may vary between scenarios.
 
 **Node-local staging:** Before calibration begins, the launcher copies CENTURY forcing, model inputs, routing files, cold states, observations and common configuration files into `SLURM_TMPDIR` once per node. Workers read these locally staged inputs rather than repeatedly accessing the shared filesystem. Each worker retains private writable state and temporary directories.
 
 The existing manifest determines basin/run assignments. Workers use the same Python optimization algorithms, SUMMA `libsumma.so`, native NetCDF output, verification and completion tracking.
 
-Two-worker GA and SCE-UA pilot tests passed, including node-local staging, coupled simulations, NetCDF verification and best-parameter export. Full-scale performance and resource efficiency remain to be evaluated.
+Two-worker GA and SPOTPY SCE-UA pilot tests passed, including node-local staging, coupled simulations, NetCDF verification and best-parameter export. Full-scale pooled execution has also been demonstrated with SCE6. Comparative resource efficiency remains to be evaluated.
+
+The standard pooled launcher supports GA, SciPy DE, CMA-ES and SPOTPY SCE-UA. Additional implementations use dedicated pooled launchers:
+
+| Implementation | Pool launcher | Worker | Verifier |
+|---|---|---|---|
+| GA, DE, CMA-ES, SPOTPY SCE-UA | `run_production_pool.sh` | `run_production_pool_worker.sh` | `verify_calibration.py` |
+| SHADE/L-SHADE | `run_production_pool_ADE.sh` | `run_production_pool_worker_ADE.sh` | `verify_calibration_ADE.py` |
+| Enhanced SCE-UA | `run_production_pool_SCE.sh` | `run_production_pool_worker_SCE.sh` | `verify_calibration.py` |
+
+The dedicated launchers preserve the same node-local staging, manifest structure, scientific configuration, and independent calibration workflow.
 
 ### Option B — Slurm array execution (previous method)
 
 The original `run_production_array.sh` launches one independent calibration per Slurm array task using `mpirun -np 1`. Each task creates private node-local scratch but reads the CENTURY model inputs from the shared filesystem.
 
-Adaptive DE currently uses the separate `run_production_array_ADE.sh` and `verify_calibration_ADE.py` scripts. SHADE/L-SHADE have not yet been integrated into the pooled launcher.
+Adaptive DE supports both array and pooled Slurm execution through dedicated ADE launchers and `verify_calibration_ADE.py`. Enhanced SCE-UA currently uses dedicated pooled execution.
 
 Both execution strategies preserve the same scientific model configuration and native calibration interface.
 
@@ -124,7 +135,7 @@ Current primary outputs: `<prefix>_calibration.nc` (native calibration history) 
 
 ### Calibration output files and completion tracking
 
-Both the pooled and array production launchers generate additional metadata files alongside the native SUMMA NetCDF outputs. The pooled workflow uses `run_production_pool_worker.sh`, while the previous array workflow uses `run_production_array.sh`.
+Both the pooled and array production launchers generate additional metadata files alongside the native SUMMA NetCDF outputs. The pooled workflow uses `run_production_pool_worker.sh` or its algorithm-specific variants, while the previous array workflow uses `run_production_array.sh` or its ADE variant.
 
 | Output file | Generated by | Purpose |
 |---|---|---|
@@ -157,24 +168,80 @@ The native optimizer identifier is set to `differential_evolution` for compatibi
 | ADE2 | L-SHADE | 50 | 5 | 0.11 |
 | ADE3 | L-SHADE | 30 | 5 | 0.11 |
 | ADE4 | L-SHADE | 100 | 5 | 0.20 |
+| ADE5 | L-SHADE | 20 | 5 | 0.11 |
+| ADE6 | L-SHADE | 30 | 5 | 0.20 |
 
 Each scenario uses 5,000 evaluations for two independent runs across 112 CENTURY basins (224 runs per scenario).
 
-Both algorithms passed initial 100-evaluation integration tests, including native NetCDF verification, best-parameter export, and completion tracking. The tests recorded 30 successful evaluations and 70 failed evaluations per algorithm. The full four-scenario experiment was submitted on FIR on November 30, 2026; its final results remain under evaluation.
+Both algorithms passed initial 100-evaluation integration tests, including native NetCDF verification, best-parameter export, and completion tracking. The tests recorded 30 successful evaluations and 70 failed evaluations per algorithm. The initial four-scenario experiment was submitted on FIR on November 30, 2026. Results from ADE1–ADE4 are available, and additional ADE5 and ADE6 experiments are under execution as of December 5, 2026.
 
-For production, adaptive DE uses separate `run_production_array_ADE.sh` and `verify_calibration_ADE.py` scripts to avoid modifying the shared Slurm launcher while other experiments are running.
+For production, adaptive DE uses separate `run_production_array_ADE.sh`, `run_production_pool_ADE.sh`, `run_production_pool_worker_ADE.sh`, and `verify_calibration_ADE.py` scripts to avoid modifying the shared Slurm launchers while other experiments are running.
 
 **Current limitations:** The implementation has been verified operationally but has not yet been established as equivalent to reference SHADE/L-SHADE implementations. Its convergence, handling of infeasible parameter combinations, and performance relative to DDS, SciPy DE, and other optimization methods require further evaluation.
 
+### Enhanced SCE-UA
+
+The wrapper supports two independent implementations of Shuffled Complex Evolution (SCE-UA):
+
+- **SPOTPY SCE-UA:** Implemented through `python_wrapper/algorithms/sceua.py` and the shared `spotpy_dds.py` adapter.
+- **Enhanced SCE-UA:** Implemented through `python_wrapper/run_sceua_calibration.py` using the standalone `sceua` package (v0.1.0).
+
+The enhanced implementation introduces Latin Hypercube Sampling (LHS), PCA-based population recovery and enhanced complex evolution. It uses the existing `ParameterSpace`, `SummaEvaluator`, and `SummaModel` interfaces without modifying the Fortran API or SUMMA's scientific calculations.
+
+The native optimizer identifier remains `sceua` for compatibility with the existing NetCDF outputs. The specific implementation is distinguished by the experiment scenario, configuration, and selected Python runner.
+
+**Implementation comparison:**
+
+| Feature | SPOTPY SCE-UA | Enhanced SCE-UA |
+|---|---|---|
+| Python package | `spotpy` | `sceua==0.1.0` |
+| Initialization | Uniform random sampling | Latin Hypercube Sampling |
+| Complex evolution | Conventional | Enhanced |
+| PCA-based population recovery | No | Yes |
+| Search coordinates | Normalized [0, 1] | Normalized [0, 1] |
+| Evaluation-budget upper limit | External evaluator | External objective-call counter and evaluator |
+| Internal convergence | SPOTPY convergence criteria | Relaxed convergence thresholds |
+| SUMMA evaluation interface | Shared | Shared |
+| Native NetCDF output | Identical interface | Identical interface |
+
+The enhanced runner includes a compatibility adjustment for SciPy versions earlier than 1.15, translating the `LatinHypercube` constructor's `rng` argument to `seed` when required. This avoids modifying the existing SciPy installation.
+
+**FIR experimental configurations (exp57):**
+
+| Scenario | Implementation | Complexes | Initial population (19 parameters) |
+|---|---|---:|---:|
+| SCE1 | SPOTPY | 2 | 78 |
+| SCE2 | SPOTPY | 4 | 156 |
+| SCE3 | SPOTPY | 4 | 156 |
+| SCE4 | SPOTPY | 1 | 39 |
+| SCE5 | SPOTPY | 2 | 78 |
+| SCE6 | SPOTPY | 3 | 117 |
+| SCE7 | Enhanced sceua | 2 | 78 |
+| SCE8 | Enhanced sceua | 4 | 156 |
+
+Each scenario uses a nominal budget of 5,000 evaluations for two independent runs across 112 CENTURY basins, with seeds 42 and 43.
+
+The initial population size is calculated as `ngs × (2D + 1)`, where `D` is the number of calibration parameters.
+
+SCE7 and SCE8 use reflection coefficient 1.0, contraction coefficient 0.5, PCA frequency 1, and PCA tolerance 0.001. These settings are currently defined within the enhanced Python runner. The scenario TOML records the implementation settings and controls the number of complexes, evaluation budget, and seeds.
+
+The SPOTPY experiments (SCE1–SCE6) utilized approximately 49–62% of their nominal evaluation budget. The enhanced implementation was introduced to investigate whether improved population initialization, search mechanisms and evaluation-budget utilization can improve SCE-UA calibration performance.
+
+All four mathematical benchmark tests for the enhanced implementation (two complex configurations and two seeds) achieved exactly 5,000 objective evaluations. The external budget guard prevents additional SUMMA evaluations beyond the requested limit. Early optimizer termination remains possible and must be checked from actual trial counts.
+
+SCE7 and SCE8 were submitted on FIR on December 5, 2026, using `run_production_pool_SCE.sh`, `run_production_pool_worker_SCE.sh`, and the existing `verify_calibration.py`.
+
+**Current limitations:** The enhanced implementation has passed mathematical benchmarks and launcher previews. End-to-end SUMMA integration, native output verification, and calibration performance remain to be established from the production experiments. Any improvement relative to SPOTPY cannot be attributed exclusively to LHS because several algorithmic mechanisms differ.
+
 ## 8. Known constraints and release checks
 
-- **Algorithm readiness:** GA, custom DDS, SPOTPY DDS, SciPy DE, SHADE/L-SHADE, CMA-ES and SPOTPY SCE-UA have implemented drivers; NSGA-II remains a placeholder.
-- **Budget handling:** GA/CMA-ES require `budget % population_size == 0`. SCE-UA requires a sufficiently large initial complex. Verify completed counts and native output for every algorithm.
-- **Seed consistency:** Custom DDS currently calculates `seed = args.seed + args.run_index - 1`; GA/DE/CMA-ES/SPOTPY use `args.seed`. The production launcher already assigns a run-specific seed. Harmonize and regression-test this before publishing reproducibility claims across algorithms.
+- **Algorithm readiness:** GA, custom DDS, SPOTPY DDS, SciPy DE, SHADE/L-SHADE, CMA-ES, SPOTPY SCE-UA and enhanced SCE-UA have implemented drivers. Enhanced SCE-UA has passed mathematical benchmarks; SUMMA integration remains under evaluation. NSGA-II remains a placeholder.
+- **Budget handling:** Check algorithm-specific population and initial-sampling requirements. The current CMA-ES runner supports a reduced final population when the evaluation budget is not divisible by population size. SCE-UA requires a sufficiently large initial population. Enhanced SCE-UA enforces an external evaluation-budget upper limit. Verify actual attempted evaluation counts, termination conditions and native output for every algorithm.
+- **Seed consistency:** Custom DDS currently calculates `seed = args.seed + args.run_index - 1`; GA/DE/CMA-ES/SPOTPY/enhanced SCE-UA use `args.seed`. The production launcher already assigns a run-specific seed. Harmonize and regression-test this before publishing reproducibility claims across algorithms.
 - **I/O and staging:** The pooled launcher stages shared CENTURY inputs once per node, reducing repeated shared-filesystem reads. Each worker uses private writable model state and temporary directories. Calibration NetCDF outputs remain on persistent shared storage. Actual performance improvements relative to Slurm arrays have not yet been quantified. Native spin-up and trial simulation can still perform substantial repeated initialization/I/O; do not claim all static model inputs remain resident between trials.
 - **MPI/parallelism:** Each Python worker initializes an independent SUMMA instance using `MPI_COMM_SELF`. Pooled Slurm execution distributes independent calibrations across nodes; it does not parallelize individual simulations. Ray/hybrid MPI remains experimental and requires separate benchmarking and validation. Never assume thread safety.
 - **State:** Every task needs a private writable restart and working directory. The working exp57 launcher addresses the previously observed `Permission denied` restart issue.
-- **Testing:** On a clean environment, verify installer dry run/application, compilation and exported symbols, individual evaluations, algorithm-specific budgets, NetCDF schema/best field export, two independent seeds, node-local staging and pooled multi-worker execution. Two-worker GA and SCE-UA tests passed; full 224-worker execution still requires evaluation.
+- **Testing:** On a clean environment, verify installer dry run/application, compilation and exported symbols, individual evaluations, algorithm-specific budgets, NetCDF schema/best field export, two independent seeds, node-local staging and pooled multi-worker execution. Two-worker GA and SPOTPY SCE-UA tests passed, and full-scale pooled execution has been demonstrated. Enhanced SCE-UA requires end-to-end SUMMA verification.
 - **Repository hygiene:** Exclude `vendor/` copies (subject to license review), `*.before_*`, logs, result NetCDF, task-specific TOML, caches, `.so`, virtual environments, scratch and HPC paths. Preserve original FIR experiments separately.
 
 ## 9. Git integration plan

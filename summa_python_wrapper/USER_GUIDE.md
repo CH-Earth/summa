@@ -12,7 +12,7 @@ The SUMMA Python wrapper provides a **simple, lightweight interface** that conne
 
 - A compatible **SUMMA calibration source** containing the native modules called by `fortran_api/summa_python_api.f90` (the FIR implementation is associated with commit `98b8450423b6b4558c855363772f5b3c6b315cd7`). The wrapper does **not** supply or replace SUMMA itself.
 - CMake, C/Fortran compiler, MPI, NetCDF C/Fortran; SUNDIALS and mizuRoute for the tested coupled configuration.
-- Python **3.11 or newer** (`tomllib` is used), plus `numpy`; algorithm-specific packages: `pymoo` (GA), `scipy` (DE), `cma` (CMA-ES), `spotpy` (SPOTPY DDS/SCE-UA). Custom DDS uses the standard library and NumPy.
+- Python **3.11 or newer** (`tomllib` is used), plus `numpy`; algorithm-specific packages: `pymoo` (GA), `scipy` (DE), `cma` (CMA-ES), `spotpy` (SPOTPY DDS/SCE-UA), and `sceua==0.1.0` (enhanced SCE-UA). Custom DDS, SHADE and L-SHADE use NumPy.
 - Working model input data and observations for the selected basin.
 
 **Verified FIR software environment:** `StdEnv/2023`, `gcc/12.3`, `openmpi/4.1.5`, `netcdf/4.9.2`, `netcdf-fortran/4.6.1`, `cmake/3.31.0`, `openblas/0.3.24`, locally built SUNDIALS 7.3.0. Adapt module names to your system.
@@ -96,6 +96,12 @@ python -m pip install numpy scipy pymoo cma spotpy
 python --version
 ```
 
+For enhanced SCE-UA, additionally install:
+
+    python -m pip install sceua==0.1.0
+
+The enhanced SCE-UA runner includes a compatibility adjustment for the Latin Hypercube Sampling interface in SciPy versions earlier than 1.15.
+
 Use a Python runtime and shared libraries compatible with the compiled Fortran library. The **environment loader** sets software/library paths; the **scientific TOML** below does not load software modules.
 
 ## 5. Install the Fortran API and compile `libsumma.so`
@@ -177,6 +183,7 @@ Remove `--dry-run` **only after** the one-evaluation test and writable-path chec
 | Differential Evolution (SciPy) | `run_de_calibration.py` | `--population-size`, `--strategy`, `--mutation`, `--crossover` |
 | CMA-ES | `run_cmaes_calibration.py` | `--population-size`, `--sigma` |
 | SCE-UA (SPOTPY) | `algorithms/sceua.py` | `--ngs`, `--kstop`, `--peps`, `--pcento` |
+| Enhanced SCE-UA (sceua) | `run_sceua_calibration.py` | `--ngs` |
 
 **Currently unavailable:** `algorithms/pymoo_nsga2.py` raises `NotImplementedError`; do not advertise NSGA-II as operational. GA and CMA-ES currently require the evaluation budget to be divisible by population size. For custom DDS, check seed conventions: its script currently adds `run_index - 1` to the given seed, while other inspected drivers use the supplied seed directly; this should be harmonized before final release.
 
@@ -233,6 +240,29 @@ Both algorithms successfully completed initial 100-evaluation integration tests,
 The initial tests confirm that SHADE and L-SHADE work with the SUMMA Python interface. They do not demonstrate improved calibration performance compared with other algorithms.
 
 For FIR multi-basin experiments, SHADE and L-SHADE use the separate `run_production_array_ADE.sh` launcher and `verify_calibration_ADE.py` verifier.
+
+### Enhanced SCE-UA
+
+The wrapper supports an alternative SCE-UA implementation through the `sceua` package (v0.1.0). It uses Latin Hypercube Sampling (LHS), PCA-based population recovery and enhanced complex evolution. It preserves the existing SUMMA parameter definitions, physical constraints, objective functions and native NetCDF outputs.
+
+Example:
+
+```bash
+python "$PYWRAP/run_sceua_calibration.py" \
+  --config "$CONFIG" \
+  --library "$LIB" \
+  --output-prefix /path/to/results/SCEUA_test \
+  --n-evaluations 5000 \
+  --ngs 2 \
+  --seed 42 \
+  --run-index 1 \
+  --dry-run
+```
+
+The initial population contains `ngs × (2D + 1)` candidates, where `D` is the number of calibration parameters. The runner enforces the evaluation-budget upper limit independently of the optimizer.
+
+For FIR multi-basin experiments, enhanced SCE-UA uses `run_production_pool_SCE.sh` and `run_production_pool_worker_SCE.sh`.
+
 
 ## 10. Run multiple basins with Slurm
 
@@ -299,7 +329,7 @@ find "$EXP/results/production/GA7/ga" \
 
 For 112 basins and two independent runs, the expected result is **224 verified calibrations**.
 
-The same pooled launcher can be reused for GA, SciPy DE, CMA-ES, and SCE-UA by changing the scenario TOML and `ALGORITHM`. The current SHADE/L-SHADE experiments use their separate ADE launcher and verifier; pooled execution for those algorithms has not yet been integrated or validated.
+The standard pooled launcher supports GA, SciPy DE, CMA-ES and SPOTPY SCE-UA. SHADE/L-SHADE use `run_production_pool_ADE.sh` and `run_production_pool_worker_ADE.sh`, while enhanced SCE-UA uses `run_production_pool_SCE.sh` and `run_production_pool_worker_SCE.sh`. All retain the same node-local staging and independent calibration workflow.
 
 ### Option B — Slurm array execution (previous method)
 
@@ -356,5 +386,6 @@ The shared optimization score is the weighted mean of `(1 - KGE)` or `(1 - NSE)`
 | Optimizer budget error | GA/CMA population divisibility; SCE-UA initial-complex minimum |
 | Existing output blocks rerun | Drivers deliberately refuse overwriting existing NetCDF; inspect/backup before rerun |
 | Failed trial count is high | Feasibility constraints, bounds, objective coverage, model errors and penalty logic |
+| SCE-UA `LatinHypercube` rejects `rng` | Check SciPy compatibility and the adjustment in `run_sceua_calibration.py` |
 
 **Release check:** Clean-install and smoke-test this guide on an independent computer/HPC environment before publication. Ray/hybrid MPI benchmarking and legacy DDS benchmark trees are separate developer topics, not prerequisites for this guide.
