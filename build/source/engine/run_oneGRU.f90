@@ -113,6 +113,8 @@ subroutine run_oneGRU(&
                       ixComputeVegFlux,   & ! intent(inout): flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
                       ! data structures (input)
                       timeVec,            & ! intent(in):    model time data
+                      fracJulDay,         & ! intent(in):    fractional days since the start of the year
+                      yearLength,         & ! intent(in):    number of days in the current year
                       typeHRU,            & ! intent(in):    local classification of soil veg etc. for each HRU
                       idHRU,              & ! intent(in):    local values of hru and gru IDs
                       attrHRU,            & ! intent(in):    local attributes for each HRU
@@ -147,6 +149,8 @@ subroutine run_oneGRU(&
   type(hru_dom_d)         , intent(inout) :: dt_init              ! used to initialize the length of the sub-step for each domain
   type(hru_i)             , intent(inout) :: ixComputeVegFlux     ! flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
   ! data structures (input)
+  real(rkind)             , intent(in)    :: fracJulDay           ! fractional days since the start of the year
+  integer(i4b)            , intent(in)    :: yearLength           ! number of days in the current year
   type(var_i)             , intent(in)    :: timeVec              ! x%var(:)                               -- model time data
   type(hru_int)           , intent(in)    :: typeHRU              ! x%hru(:)%var(:)                        -- local classification of soil veg etc. for each HRU
   type(hru_int8)          , intent(in)    :: idHRU                ! x%hru(:)%var(:)                        -- local values of hru and gru IDs
@@ -396,6 +400,8 @@ subroutine run_oneGRU(&
                    gruInfo%hruInfo(iHRU)%domCount, & ! intent(in):    total number of domains
                    gruInfo%hruInfo(iHRU)%domInfo,  & ! intent(inout): domain type and layer information
                    ! data structures (input)
+                   fracJulDay,                    & ! intent(in):    fractional days since the start of the year
+                   yearLength,                    & ! intent(in):    number of days in the current year
                    typeHRU%hru(iHRU),              & ! intent(in):    local classification of soil veg etc. for each HRU
                    attrHRU%hru(iHRU),              & ! intent(in):    local attributes for each HRU
                    lookupHRU%hru(iHRU),            & ! intent(in):    local lookup tables for each HRU
