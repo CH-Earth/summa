@@ -285,15 +285,17 @@ subroutine popTol4ida(&
   end associate fixedLength      ! end association to variables in the data structure where vector length does not change
 contains
 
-  ! energy tolerance from a temperature tolerance (K): an enthalpy, whose zero is arbitrary, gets it times the heat capacity
-  subroutine nrgTol(absTolK, relTolK, temp, volHtCap, absTolOut, relTolOut)
-    real(rkind),intent(in)  :: absTolK, relTolK   ! absolute (K) and relative (-) temperature tolerances
-    real(rkind),intent(in)  :: temp, volHtCap     ! temperature (K) and volumetric heat capacity (J m-3 K-1)
+  ! energy tolerance from dimensionless tolerances: the absolute one is scaled by tempScale (K), and an enthalpy,
+  ! whose zero is arbitrary, gets the temperature tolerance times its sensible heat capacity
+  subroutine nrgTol(absTolDim, relTolDim, temp, volHtCap, absTolOut, relTolOut)
+    real(rkind),intent(in)  :: absTolDim, relTolDim ! absolute and relative tolerances (-)
+    real(rkind),intent(in)  :: temp, volHtCap       ! temperature (K) and volumetric heat capacity (J m-3 K-1)
     real(rkind),intent(out) :: absTolOut, relTolOut
+    real(rkind),parameter   :: tempScale=1.e2_rkind ! order of magnitude of a temperature state (K)
     if (isEnthalpy) then
-      absTolOut = (absTolK + relTolK*temp)*volHtCap; relTolOut = 0._rkind
+      absTolOut = (absTolDim*tempScale + relTolDim*temp)*volHtCap; relTolOut = 0._rkind
     else
-      absTolOut = absTolK; relTolOut = relTolK
+      absTolOut = absTolDim*tempScale; relTolOut = relTolDim
     end if
   end subroutine nrgTol
 

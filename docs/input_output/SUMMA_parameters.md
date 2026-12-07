@@ -171,13 +171,13 @@ These are the spatially constant, HRU-level parameters set in the [local paramet
 | `relConvTol_aquifr` | BE relative convergence tolerance for aquifer storage homegrown | - |
 | `absConvTol_aquifr` | BE absolute convergence tolerance for aquifer storage homegrown | m |
 | `relTolTempCas` | IDA relative error tolerance for canopy air space energy; with an enthalpy state, times the temperature and added to `absTolTempCas` | - |
-| `absTolTempCas` | IDA absolute error tolerance for canopy air space energy; with an enthalpy state, the tolerance is this times the air heat capacity | K |
+| `absTolTempCas` | IDA absolute error tolerance for canopy air space energy, dimensionless (default 1e-5): times 100 K for a temperature state; with an enthalpy state, that times the air heat capacity | - |
 | `relTolTempVeg` | IDA relative error tolerance for vegetation energy; with an enthalpy state, times the temperature and added to `absTolTempVeg` | - |
-| `absTolTempVeg` | IDA absolute error tolerance for vegetation energy; with an enthalpy state, the tolerance is this times the vegetation heat capacity | K |
+| `absTolTempVeg` | IDA absolute error tolerance for vegetation energy, dimensionless (default 1e-5): times 100 K for a temperature state; with an enthalpy state, that times the vegetation heat capacity | - |
 | `relTolWatVeg` | IDA relative error tolerance for vegitation hydrology | - |
 | `absTolWatVeg` | IDA absolute error tolerance for vegitation hydrology | - |
 | `relTolTempSoilSnow` | IDA relative error tolerance for layers energy; with an enthalpy state, times the layer temperature and added to `absTolTempSoilSnow` | - |
-| `absTolTempSoilSnow` | IDA absolute error tolerance for layers energy; with an enthalpy state, the tolerance is this times the layer heat capacity | K |
+| `absTolTempSoilSnow` | IDA absolute error tolerance for layers energy, dimensionless (default 1e-5): times 100 K for a temperature state; with an enthalpy state, that times the layer heat capacity | - |
 | `relTolWatSnow` | IDA relative error tolerance for snow hydrology | - |
 | `absTolWatSnow` | IDA absolute error tolerance for snow hydrology | - |
 | `relTolMatric` | IDA relative error tolerance for matric head | - |

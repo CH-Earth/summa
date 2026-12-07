@@ -206,7 +206,7 @@ contains
   ! Absolute Tolerances
   do i = 1, size(absTolTemp_paramIndx)
     if (parFallback(absTolTemp_paramIndx(i))%default_val < 0.99_rkind*realMissing) then
-      parFallback(absTolTemp_paramIndx(i))%default_val = default_absTol*1.e2_rkind ! K for every energy form; tol4ida converts it for enthalpy
+      parFallback(absTolTemp_paramIndx(i))%default_val = default_absTol ! dimensionless; tol4ida scales it to the energy state
     end if
   end do
   do i = 1, size(absTolWat_paramIndx)
