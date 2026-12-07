@@ -231,6 +231,39 @@ module summabmi
   integer, parameter :: output_item_count = 17
   character (len=BMI_MAX_VAR_NAME), target,dimension(input_item_count)  :: input_items
   character (len=BMI_MAX_VAR_NAME), target,dimension(output_item_count) :: output_items
+
+  ! Initialize the shared BMI variable names once so concurrent queries can return
+  ! the lists without writing to shared arrays.
+  data input_items(1) /'atmosphere_water__precipitation_mass_flux'/
+  data input_items(2) /'land_surface_air__temperature'/
+  data input_items(3) /'atmosphere_air_water~vapor__relative_saturation'/
+#ifdef NGEN_ACTIVE
+  data input_items(4) /'land_surface_wind__x_component_of_velocity'/
+  data input_items(8) /'land_surface_wind__y_component_of_velocity'/
+#else
+  data input_items(4) /'land_surface_wind__speed'/
+#endif
+  data input_items(5) /'land_surface_radiation~incoming~shortwave__energy_flux'/
+  data input_items(6) /'land_surface_radiation~incoming~longwave__energy_flux'/
+  data input_items(7) /'land_surface_air__pressure'/
+  data output_items(1) /'land_surface_water__runoff_volume_flux'/
+  data output_items(2) /'land_surface_water__evaporation_mass_flux'/
+  data output_items(3) /'land_vegetation_water__evaporation_mass_flux'/
+  data output_items(4) /'land_vegetation_water__transpiration_mass_flux'/
+  data output_items(5) /'snowpack__sublimation_mass_flux'/
+  data output_items(6) /'land_vegetation_water__sublimation_mass_flux'/
+  data output_items(7) /'snowpack_mass'/
+  data output_items(8) /'soil_water__mass'/
+  data output_items(9) /'land_vegetation_water__mass'/
+  data output_items(10) /'land_surface_radiation~net~total__energy_flux'/
+  data output_items(11) /'land_atmosphere_heat~net~latent__energy_flux'/
+  data output_items(12) /'land_atmosphere_heat~net~sensible__energy_flux'/
+  data output_items(13) /'atmosphere_energy~net~total__energy_flux'/
+  data output_items(14) /'land_vegetation_energy~net~total__energy_flux'/
+  data output_items(15) /'land_surface_energy~net~total__energy_flux'/
+  data output_items(16) /'land_surface_water__baseflow_volume_flux'/
+  data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/
+
   ! Buffers behind summa_get_ptr_int/float.  The BMI contract is that the returned pointer
   ! stays valid after the call, so these cannot be the callers' own automatic arrays.
   real,    target, allocatable :: ptr_buffer(:)
@@ -553,18 +586,6 @@ module summabmi
      character (*), pointer, intent(out) :: names(:)
      integer :: bmi_status
 
-     input_items(1) = 'atmosphere_water__precipitation_mass_flux'
-     input_items(2) = 'land_surface_air__temperature'
-     input_items(3) = 'atmosphere_air_water~vapor__relative_saturation'
-#ifdef NGEN_ACTIVE
-     input_items(4) = 'land_surface_wind__x_component_of_velocity'
-     input_items(8) = 'land_surface_wind__y_component_of_velocity'
-#else
-     input_items(4) = 'land_surface_wind__speed'
-#endif
-     input_items(5) = 'land_surface_radiation~incoming~shortwave__energy_flux'
-     input_items(6) = 'land_surface_radiation~incoming~longwave__energy_flux'
-     input_items(7) = 'land_surface_air__pressure'
      names => input_items
      bmi_status = BMI_SUCCESS
    end function summa_input_var_names
@@ -575,23 +596,6 @@ module summabmi
      character (*), pointer, intent(out) :: names(:)
      integer :: bmi_status, i
 
-     output_items(1) = 'land_surface_water__runoff_volume_flux'
-     output_items(2) = 'land_surface_water__evaporation_mass_flux'
-     output_items(3) = 'land_vegetation_water__evaporation_mass_flux'
-     output_items(4) = 'land_vegetation_water__transpiration_mass_flux'
-     output_items(5) = 'snowpack__sublimation_mass_flux'
-     output_items(6) = 'land_vegetation_water__sublimation_mass_flux'
-     output_items(7) = 'snowpack_mass'
-     output_items(8) = 'soil_water__mass'
-     output_items(9) = 'land_vegetation_water__mass'
-     output_items(10)= 'land_surface_radiation~net~total__energy_flux'
-     output_items(11)= 'land_atmosphere_heat~net~latent__energy_flux'   !(incoming to the *atmosphere*, since atmosphere is last)
-     output_items(12)= 'land_atmosphere_heat~net~sensible__energy_flux' !(incoming to the *atmosphere*, since atmosphere is last)
-     output_items(13)= 'atmosphere_energy~net~total__energy_flux'
-     output_items(14)= 'land_vegetation_energy~net~total__energy_flux'
-     output_items(15)= 'land_surface_energy~net~total__energy_flux'
-     output_items(16)= 'land_surface_water__baseflow_volume_flux'
-     output_items(17)= 'land_surface_water__runoff_volume_flux_mh'   !(runoff in m h-1, the main output ngen and t-route expect)
      names => output_items
      bmi_status = BMI_SUCCESS
    end function summa_output_var_names
