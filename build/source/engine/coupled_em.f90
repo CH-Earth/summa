@@ -45,6 +45,7 @@ USE var_lookup,only:iLookDIAG              ! named variables for structure eleme
 USE var_lookup,only:iLookFLUX              ! named variables for structure elements
 USE var_lookup,only:iLookPARAM             ! named variables for structure elements
 USE var_lookup,only:iLookINDEX             ! named variables for structure elements
+USE var_lookup,only:iLookFORCE             ! named variables for structure elements
 USE globalData,only:iname_snow             ! named variables for snow
 USE globalData,only:iname_soil             ! named variables for soil
 USE globalData,only:iname_glce             ! named variables for glacier ice
@@ -109,7 +110,7 @@ integer(i4b),parameter  :: nWork=32                   ! number of sets kept per 
 type :: coupled_em_work
   integer(i4b)      :: nLayers(4)=-1                   ! snow, lake, soil and glacier ice layers the set was allocated for
   integer(i8b)      :: lastUse=0                       ! call count at the last use of the set
-  type(var_ilength) :: indx_temp,indx_temp0
+  type(var_ilength) :: indx_temp
   type(var_dlength) :: prog_temp,diag_temp,flux_mean,flux_inner
 end type coupled_em_work
 type(coupled_em_work),target :: work(nWork)           ! cached sets
@@ -169,6 +170,7 @@ subroutine coupled_em(&
   USE var_derive_module,only:calcHeight                         ! module to calculate height at layer interfaces and layer mid-point
   USE snowGlceDepth_module,only:snowGlceDepth                   ! compute snow/glce depth
   USE convertEnthalpyTemp_module,only:T2enthTemp_veg            ! convert temperature to enthalpy for vegetation
+  USE convertEnthalpyTemp_module,only:T2enthTemp_cas            ! convert temperature to enthalpy for the canopy air space
   USE convertEnthalpyTemp_module,only:T2enthTemp_snLaGl         ! convert temperature to enthalpy for snow, lake, and ice
   USE convertEnthalpyTemp_module,only:T2enthTemp_soil           ! convert temperature to enthalpy for soil
   USE convertEnthalpyTemp_module,only:enthTemp_or_enthalpy      ! add phase change terms to delta temperature component of enthalpy or vice versa
@@ -208,6 +210,7 @@ subroutine coupled_em(&
   integer(i4b)                         :: nLayers                  ! total number of layers
   integer(i4b)                         :: nState                   ! total number of state variables
   real(rkind)                          :: dtSave                   ! length of last input model whole sub-step (seconds)
+  real(rkind)                          :: numStepsSave             ! solver steps counted before the coupled step (-)
   real(rkind)                          :: dt_sub                   ! length of model sub-step (seconds)
   real(rkind)                          :: dt_wght                  ! weight applied to model sub-step (dt_sub/data_step)
   real(rkind)                          :: lyr_wght                 ! weight applied to domain layer (layer_depth/domain_depth)
@@ -242,7 +245,6 @@ subroutine coupled_em(&
   logical(lgt),parameter               :: backwardsCompatibility=.false.  ! flag to denote a desire to ensure backwards compatibility with previous branches
   logical(lgt)                         :: checkMassBalance_ds      ! flag to check the mass balance over the data step
   type(var_ilength),pointer            :: indx_temp                ! temporary model index variables saved only on outer loop
-  type(var_ilength),pointer            :: indx_temp0               ! temporary model index variables saved every time
   type(var_dlength),pointer            :: prog_temp                ! temporary model prognostic variables
   type(var_dlength),pointer            :: diag_temp                ! temporary model diagnostic variables
   real(rkind),allocatable              :: mLayerVolFracIceInit(:)  ! initial vector for volumetric fraction of ice (-)
@@ -390,7 +392,7 @@ subroutine coupled_em(&
       work(iWork)%nLayers = -1
     end if
     work(iWork)%lastUse = nWorkCall
-    indx_temp => work(iWork)%indx_temp; indx_temp0 => work(iWork)%indx_temp0; prog_temp => work(iWork)%prog_temp
+    indx_temp => work(iWork)%indx_temp; prog_temp => work(iWork)%prog_temp
     diag_temp => work(iWork)%diag_temp; flux_mean => work(iWork)%flux_mean; flux_inner => work(iWork)%flux_inner
 
     ! create temporary data structures for prognostic variables
@@ -403,7 +405,6 @@ subroutine coupled_em(&
 
     ! create temporary data structures for index variables
     call resizeData(indx_meta(:),indx_data,indx_temp,err=err,message=cmessage)
-    call resizeData(indx_meta(:),indx_data,indx_temp0,err=err,message=cmessage)
     if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
 
     ! allocate space for the local fluxes unless the set already holds them
@@ -581,6 +582,14 @@ subroutine coupled_em(&
 
     ! flag the case where number of vegetation states has changed
     modifiedVegState = (computeVegFlux.neqv.computeVegFluxOld)
+
+    ! a buried canopy, and one just emerging from the snow, takes the air temperature rather than keeping the one it was buried with
+    if(.not.noVeg .and. .not.(computeVegFlux .and. computeVegFluxOld))then
+      prog_data%var(iLookPROG%scalarCanairTemp)%dat(1) = forc_data%var(iLookFORCE%airtemp)
+      prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1) = forc_data%var(iLookFORCE%airtemp)
+      if(enthalpyStateVec .or. computeEnthalpy) &
+        call T2enthTemp_cas(forc_data%var(iLookFORCE%airtemp), prog_data%var(iLookPROG%scalarCanairEnthalpy)%dat(1))
+    end if
 
     ! *** compute wetted canopy area...
     ! ---------------------------------
@@ -779,12 +788,6 @@ subroutine coupled_em(&
       if(stepFailure)then ! resize temp to current data, later in code current data is set to lastInnerStep data
         call resizeData(indx_meta(:),indx_temp,indx_data,err=err,message=cmessage)
         if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
-      else ! resize current data to temp0, temp0 is saved for next run
-        call resizeData(indx_meta(:),indx_data,indx_temp0,err=err,message=cmessage)
-        if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
-        do iVar=1,size(indx_data%var)
-          indx_temp0%var(iVar)%dat(:) = indx_data%var(iVar)%dat(:)
-        end do
       endif
 
       ! check if on outer loop, always do outer if after failed step and on then on reduced whole_step
@@ -1106,6 +1109,7 @@ subroutine coupled_em(&
       ! ----------------------------
       ! save input step
       dtSave = whole_step
+      numStepsSave = diag_data%var(iLookDIAG%numSteps)%dat(1)
 
       ! get the new solution
       call opSplittin(&
@@ -1155,6 +1159,7 @@ subroutine coupled_em(&
       if(stepFailure)then
         ! halve whole_step, for more frequent outer loop updates
         whole_step = dtSave/2._rkind
+        diag_data%var(iLookDIAG%numSteps)%dat(1) = numStepsSave ! failed attempt's steps are not counted
         ! check that the step is not tiny
         if(whole_step < minstep)then
           print*, 'ixSolution', ixSolution
@@ -1207,9 +1212,7 @@ subroutine coupled_em(&
           mLayerVolFracIce        => prog_data%var(iLookPROG%mLayerVolFracIce)%dat,           & ! volumetric fraction of ice in the layer domains (-)
           mLayerVolFracLiq        => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat,           & ! volumetric fraction of liquid water in the layer domains (-)
           mLayerVolFracWat        => prog_data%var(iLookPROG%mLayerVolFracWat)%dat,           & ! volumetric fraction of total water (-)
-          mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat,                & ! depth of each layer (m)
-          scalarGlceMelt          => flux_data%var(iLookFLUX%scalarGlceMelt)%dat(1),          & ! glacier ice melt (m s-1)
-          scalarGlacierMelt       => flux_data%var(iLookFLUX%scalarGlacierMelt)%dat(1)        & ! glacier ice melt plus snow and debris drainage (m s-1)
+          mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat                 & ! depth of each layer (m)
           ) ! associations to variables in data structures
 
           ! compute the melt in each layer, no ice expansion allowed for soil
@@ -1285,9 +1288,6 @@ subroutine coupled_em(&
                     err,cmessage)                               ! intent(out):   error control
           if(err/=0)then; message=trim(message)//trim(cmessage); return; end if ! err could be 20 or 55 here
 
-          ! add the liquid water squeezed out of glacier ice layers to the glacier melt
-          scalarGlceMelt = scalarGlceMelt - glceReduceLiq ! negative values here as representing upwards flux of water from the glacier ice layers            
-          scalarGlacierMelt = scalarGlacierMelt + glceReduceLiq          
 
           ! process the flag for too much sublimation
           if(tooMuchSublim)then
@@ -1370,6 +1370,10 @@ subroutine coupled_em(&
       do iVar=1,size(averageFlux_meta)
         flux_inner%var(iVar)%dat(:)    = flux_inner%var(iVar)%dat(:) + flux_data%var(averageFlux_meta(iVar)%ixParent)%dat(:)*dt_wght
       end do
+      if(do_outer .and. nGlce>0)then ! liquid water squeezed out of glacier ice is a rate over whole_step, negative melt is upwards
+        flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlceMelt))%dat(1)    = flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlceMelt))%dat(1)    - glceReduceLiq
+        flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlacierMelt))%dat(1) = flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlacierMelt))%dat(1) + glceReduceLiq
+      endif
       innerSoilCompress(:) = innerSoilCompress(:) + diag_data%var(iLookDIAG%mLayerCompress)%dat(:)*dt_wght
       if (nSnow>0) innerEffRainfall = innerEffRainfall + ( flux_data%var(iLookFLUX%scalarThroughfallRain)%dat(1) + flux_data%var(iLookFLUX%scalarCanopyLiqDrainage)%dat(1) )*dt_wght
 
@@ -2128,6 +2132,7 @@ contains
   averageGlceSublimation= 0._rkind ! mean sublimation from the glacier ice surface
 
   diag_data%var(iLookDIAG%meanStepSize)%dat(1) = 0._rkind ! mean step size over data_step
+  diag_data%var(iLookDIAG%numSteps)%dat(1)     = 0._rkind ! accepted solver steps over data_step
 
   ! Need mean soil compression for balance checks but it is not in flux structure so handle differently 
   !  This will be a problem if nSoil changes (currently not possible)-- then might need to not keep the average

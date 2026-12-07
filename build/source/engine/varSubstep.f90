@@ -580,6 +580,7 @@ subroutine varSubstep(&
 
       ! increment the number of substeps
       nSubsteps = nSubsteps + nSteps
+      diag_data%var(iLookDIAG%numSteps)%dat(1) = diag_data%var(iLookDIAG%numSteps)%dat(1) + real(nSteps,rkind)
 
       ! increment the sub-step legth
       dtSum = dtSum + dtSubstep

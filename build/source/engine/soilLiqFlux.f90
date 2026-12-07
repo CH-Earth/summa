@@ -767,8 +767,8 @@ contains
                          dTheta_dTk,            & ! intent(in):  derivative in volumetric liquid water content w.r.t. temperature (K-1)
                          f_impede,              & ! intent(in):  ice impedance parameter (-)
                          dIceImpede_dT          ) ! intent(out): derivative in ice impedance factor w.r.t. temperature (K-1)
-   ! compute derivative in hydraulic conductivity w.r.t. temperature
-   dHydCond_dTemp = hydCond_noIce*dIceImpede_dT + dHydCondMicro_dTemp*iceImpedeFac
+   ! compute derivative in hydraulic conductivity w.r.t. temperature, macropores through the liquid head
+   dHydCond_dTemp = hydCond_noIce*dIceImpede_dT + dHydCondMicro_dTemp*iceImpedeFac + dHydCondMacro_dMatric*dPsiLiq_dTemp
 
   end associate
  end subroutine update_diagv_node_hydraulic_conductivity_mixed_form
@@ -1507,7 +1507,8 @@ subroutine update_volFracLiq_derivatives
    err     => out_surfaceFlux % err    , & ! error code
    message => out_surfaceFlux % message  & ! error message
   &)
-   availCapacity = theta_sat*rootingDepth - rootZoneIce
+   ! account for cases where the rooting depth > soil depth (i.e., roots in the aquifer)
+   availCapacity = theta_sat*min(rootingDepth,total_soil_depth) - rootZoneIce
    if (rootZoneLiq > availCapacity+verySmaller) then
      err=20; message=trim(message)//'liquid water in the root zone exceeds capacity'; return_flag=.true.; return
    end if

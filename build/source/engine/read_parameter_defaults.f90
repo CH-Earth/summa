@@ -38,7 +38,7 @@ contains
  ! ************************************************************************************************
  ! public subroutine read_parameter_defaults: read default model parameter values and constraints
  ! ************************************************************************************************
- subroutine read_parameter_defaults(filenm,isLocal,absEnergyFac,mpar_meta,parFallback,err,message)
+ subroutine read_parameter_defaults(filenm,isLocal,mpar_meta,parFallback,err,message)
  ! Read default parameter values and constraints from the specified text file.
  USE summaFileManager,only:settings_file   ! path to a settings file named in the file manager
  USE ascii_util_module,only:file_open      ! open ascii file
@@ -51,7 +51,6 @@ contains
  ! define input
  character(*),intent(in)                :: filenm         ! name of file containing default values and constraints of model parameters
  logical(lgt),intent(in)                :: isLocal        ! .true. if the file describes local column parameters
- real(rkind),intent(in)                 :: absEnergyFac   ! multiplier for absolute value of energy state variable (for enthalpy or temperature)
  type(var_info),intent(in)              :: mpar_meta(:)   ! metadata for model parameters
  ! define output
  type(par_info),intent(out)             :: parFallback(:) ! default values and constraints of model parameters
@@ -145,7 +144,7 @@ contains
    parFallback(iLookPARAM%be_steps)%default_val = 1._rkind
   end if
   ! IDA solver parameters
-  call set_ida_defaults(absEnergyFac, parFallback)
+  call set_ida_defaults(parFallback)
   ! set FUSE parameter defaults
   call set_FUSE_defaults(parFallback, err, cmessage)
   if (err /= 0) then; message = trim(message)//trim(cmessage); return; end if
@@ -181,11 +180,10 @@ contains
  ! ************************************************************************************************
  ! Subroutine to separate the default settings of the IDA solver from the rest of the model parameters
  ! ************************************************************************************************
- subroutine set_ida_defaults(absEnergyFac, parFallback)
+ subroutine set_ida_defaults(parFallback)
  USE data_types,only:par_info              ! data type for parameter constraints
  implicit none
  ! define input
- real(rkind),intent(in)                 :: absEnergyFac   ! multiplier for absolute value of energy state variable (for enthalpy or temperature)
  type(par_info),intent(out)             :: parFallback(:) ! default values and constraints of model parameters
  ! local varaibles
  integer(i4b)                           :: i   
@@ -208,7 +206,7 @@ contains
   ! Absolute Tolerances
   do i = 1, size(absTolTemp_paramIndx)
     if (parFallback(absTolTemp_paramIndx(i))%default_val < 0.99_rkind*realMissing) then
-      parFallback(absTolTemp_paramIndx(i))%default_val = default_absTol*absEnergyFac ! scale by absolute energy multiplier
+      parFallback(absTolTemp_paramIndx(i))%default_val = default_absTol*1.e2_rkind ! K for every energy form; tol4ida converts it for enthalpy
     end if
   end do
   do i = 1, size(absTolWat_paramIndx)
@@ -297,6 +295,11 @@ contains
     parFallback(iLookPARAM%glacierTempReduction)%default_val = 0.73_rkind ! Gulkana Site B, Wilson et al. (2026)
     parFallback(iLookPARAM%glacierTempReduction)%lower_limit = 0._rkind
     parFallback(iLookPARAM%glacierTempReduction)%upper_limit = 1._rkind
+  end if
+  if (parFallback(iLookPARAM%precipMultip)%default_val < 0.99_rkind*realMissing) then
+    parFallback(iLookPARAM%precipMultip)%default_val = 1._rkind ! the forcing's precipitation
+    parFallback(iLookPARAM%precipMultip)%lower_limit = 0.2_rkind
+    parFallback(iLookPARAM%precipMultip)%upper_limit = 5._rkind
   end if
   ! energy flux at the base of the soil column, the geothermal heat flux, only used with bcLowrTdyn = presFlux
   if (parFallback(iLookPARAM%lowerBoundNrgFlux)%default_val < 0.99_rkind*realMissing) then
