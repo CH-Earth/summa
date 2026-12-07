@@ -893,13 +893,17 @@ contains
       line=trim(config%calib%algorithm)//'_s'//trim(val)
     endif
 
-    ! directory name: avoid collisions across multiple basins
+    ! directory name: avoid collisions across multiple basins and independent runs
     if(allocated(config%manifest_file))then
       write(runString,'(I4.4)') config%run_index
       dir=trim(OUTPUT_PATH)//'failed_trials/'// &
           trim(config%case_name)//'/run'//runString//'/'// &
           trim(line)//'/'
     else
+      if(config%n_runs > 1)then
+        write(val,'(i4.4)') config%run_index
+        line='run'//trim(val)//'_'//trim(line)
+      endif
       dir=trim(OUTPUT_PATH)//'failed_trials/'//trim(line)//'/'
     endif
    
