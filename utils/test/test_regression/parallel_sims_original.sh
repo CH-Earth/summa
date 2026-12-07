@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export OPENBLAS_NUM_THREADS=1  # one BLAS thread per rank: the matrices are small and idle BLAS threads spin on cores the other ranks need
 
 # ==============================================================================
 # User settings

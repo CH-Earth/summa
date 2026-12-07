@@ -84,6 +84,8 @@ public::glacAreaChange
 public::time_updateGlacArea
 public::updateGlacDomain
 public::startGlacDomain
+public::soilLayerEnthalpy
+public::soilLayerFromEnthalpy
 contains
 
 
@@ -1779,6 +1781,84 @@ contains
     if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
   end subroutine layerState
 end subroutine debrisResplit
+
+! ************************************************************************************************
+! public subroutine soilLayerEnthalpy: enthalpy of soil layer k from its temperature, matric head and ice (J m-3)
+! ************************************************************************************************
+subroutine soilLayerEnthalpy(use_lookup,k,mpar_data,lookup_data,temp,psi,volIce,enth,err,message)
+  USE var_lookup,only:iLookPARAM                              ! named variables for the parameters
+  USE data_types,only:zLookup                                 ! x%z(:)%var(:)%lookup(:)
+  USE multiconst,only:LH_fus                                  ! latent heat of fusion (J kg-1)
+  USE convertEnthalpyTemp_module,only:T2enthTemp_soil         ! temperature component of enthalpy, soil
+  implicit none
+  logical(lgt),intent(in)       :: use_lookup                 ! flag to use the lookup table for soil enthalpy
+  integer(i4b),intent(in)       :: k                          ! soil layer index
+  type(var_dlength),intent(in)  :: mpar_data                  ! model parameters
+  type(zLookup),intent(in)      :: lookup_data                ! lookup tables
+  real(rkind),intent(in)        :: temp,psi,volIce            ! temperature (K), total water matric head (m), volumetric ice (-)
+  real(rkind),intent(out)       :: enth                       ! enthalpy, sensible less the latent heat of the ice (J m-3)
+  integer(i4b),intent(out)      :: err                        ! error code
+  character(*),intent(out)      :: message                    ! error message
+  real(rkind)                   :: enthTemp                   ! temperature component of enthalpy (J m-3)
+  associate(p => mpar_data%var)
+    call T2enthTemp_soil(use_lookup, p(iLookPARAM%soil_dens_intr)%dat(k), p(iLookPARAM%vGn_alpha)%dat(k), p(iLookPARAM%vGn_n)%dat(k), &
+                         p(iLookPARAM%theta_sat)%dat(k), p(iLookPARAM%theta_res)%dat(k), 1._rkind - 1._rkind/p(iLookPARAM%vGn_n)%dat(k), &
+                         k, lookup_data, realMissing, temp, psi, enthTemp, err, message)
+  end associate
+  enth = enthTemp - iden_water*LH_fus*volIce
+end subroutine soilLayerEnthalpy
+
+! ************************************************************************************************
+! public subroutine soilLayerFromEnthalpy: state of soil layer k holding total water wat (-) and enthalpy enth (J m-3)
+! ************************************************************************************************
+subroutine soilLayerFromEnthalpy(use_lookup,k,mpar_data,lookup_data,wat,enth,tGuess,temp,psi,volWat,volLiq,volIce,enthTemp,err,message)
+  USE var_lookup,only:iLookPARAM                              ! named variables for the parameters
+  USE data_types,only:zLookup                                 ! x%z(:)%var(:)%lookup(:)
+  USE multiconst,only:LH_fus                                  ! latent heat of fusion (J kg-1)
+  USE soil_utils_module,only:matricHeadTot                    ! total matric head from total water (m)
+  USE updatState_module,only:updatSoil                        ! phase partitioning
+  USE convertEnthalpyTemp_module,only:T2enthTemp_soil         ! temperature component of enthalpy, soil
+  implicit none
+  logical(lgt),intent(in)       :: use_lookup                 ! flag to use the lookup table for soil enthalpy
+  integer(i4b),intent(in)       :: k                          ! soil layer index
+  type(var_dlength),intent(in)  :: mpar_data                  ! model parameters
+  type(zLookup),intent(in)      :: lookup_data                ! lookup tables
+  real(rkind),intent(in)        :: wat,enth,tGuess            ! total water (-), enthalpy (J m-3), a temperature near the answer (K)
+  real(rkind),intent(out)       :: temp,psi,volWat,volLiq,volIce,enthTemp ! the layer's state
+  integer(i4b),intent(out)      :: err                        ! error code
+  character(*),intent(out)      :: message                    ! error message
+  real(rkind)                   :: tLow,tHigh,vGn_m           ! bisection bounds (K), van Genuchten "m" (-)
+  integer(i4b)                  :: iter                       ! iteration
+  associate(p => mpar_data%var)
+    vGn_m = 1._rkind - 1._rkind/p(iLookPARAM%vGn_n)%dat(k)
+    if(wat >= p(iLookPARAM%theta_sat)%dat(k))then
+      psi = 0._rkind
+    else
+      psi = matricHeadTot(wat, p(iLookPARAM%vGn_alpha)%dat(k), p(iLookPARAM%theta_res)%dat(k), p(iLookPARAM%theta_sat)%dat(k), p(iLookPARAM%vGn_n)%dat(k), vGn_m)
+    endif
+    ! the temperature where the layer's enthalpy, sensible less the latent heat of its ice, matches enth
+    tLow = tGuess - 40._rkind; tHigh = tGuess + 40._rkind
+    do iter=1,200
+      temp = 0.5_rkind*(tLow + tHigh)
+      call state(temp); if(err/=0) return
+      if(enthTemp - iden_water*LH_fus*volIce < enth)then; tLow = temp; else; tHigh = temp; endif
+      if(tHigh - tLow < 1.e-10_rkind) exit
+    enddo
+    temp = 0.5_rkind*(tLow + tHigh)
+    call state(temp)
+  end associate
+contains
+  subroutine state(tk)
+    real(rkind),intent(in) :: tk
+    associate(p => mpar_data%var)
+      call updatSoil(tk, psi, p(iLookPARAM%vGn_alpha)%dat(k), p(iLookPARAM%vGn_n)%dat(k), p(iLookPARAM%theta_sat)%dat(k), &
+                     p(iLookPARAM%theta_res)%dat(k), vGn_m, volWat, volLiq, volIce, err, message)
+      if(err/=0) return
+      call T2enthTemp_soil(use_lookup, p(iLookPARAM%soil_dens_intr)%dat(k), p(iLookPARAM%vGn_alpha)%dat(k), p(iLookPARAM%vGn_n)%dat(k), &
+                           p(iLookPARAM%theta_sat)%dat(k), p(iLookPARAM%theta_res)%dat(k), vGn_m, k, lookup_data, realMissing, tk, psi, enthTemp, err, message)
+    end associate
+  end subroutine state
+end subroutine soilLayerFromEnthalpy
 
 ! ************************************************************************************************
 ! public subroutine startGlacDomain: start a glacier domain that has just gained area from a donor domain

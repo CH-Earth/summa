@@ -964,9 +964,17 @@ subroutine imposeConstraints(model_decisions,indx_data, prog_data, mpar_data, st
       endif
     endif ! (small matric head change)
 
-    ! ** snow and canopy: treat the Newton temperature increment as an enthalpy increment and invert the freezing curve exactly
-    if(nSnowOnlyNrg>0)then
-      do iLayer=1,nSnow
+    ! ** snow, glacier ice and canopy: treat the Newton temperature increment as an enthalpy increment and invert the freezing curve exactly
+    if(nSnowOnlyNrg+nGlceOnlyNrg>0)then
+      do jLayer=1,(nSnow+nGlce)
+        if (jLayer <= nSnow) then
+          iLayer = jLayer
+          frz_scale_use = snowfrz_scale
+        else
+          iLayer = jLayer + nLake + nSoil
+          frz_scale_use = snowfrz_scale*icefrz_mult
+          if (iLayer > nLayers-noThetaChange) cycle ! no liquid water, so no freezing curve
+        endif
         if(ixSnLaSoGlNrg(iLayer)==integerMissing) cycle
         ixNrg = ixSnLaSoGlNrg(iLayer)
         ixLiq = ixSnLaSoGlHyd(iLayer)
@@ -974,7 +982,7 @@ subroutine imposeConstraints(model_decisions,indx_data, prog_data, mpar_data, st
         if(ixLiq/=integerMissing)then
           if(ixStateType_subset(ixLiq)==iname_watLayer)then; watTrial = stateVecPrev(ixLiq); watInc = xInc(ixLiq); endif
         endif
-        xInc(ixNrg) = enthStep(stateVecPrev(ixNrg), xInc(ixNrg), snowfrz_scale, 0._rkind, watTrial, watTrial + watInc, .false.) - stateVecPrev(ixNrg)
+        xInc(ixNrg) = enthStep(stateVecPrev(ixNrg), xInc(ixNrg), frz_scale_use, 0._rkind, watTrial, watTrial + watInc, .false.) - stateVecPrev(ixNrg)
       end do
     endif
     if(ixVegNrg/=integerMissing)then

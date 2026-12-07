@@ -598,7 +598,6 @@ subroutine diagv_node(in_diagv_node,out_diagv_node)
   USE soil_utils_module,only:hydCond_psi          ! compute hydraulic conductivity as a function of matric head
   USE soil_utils_module,only:hydCondMP_liq        ! compute hydraulic conductivity of macropores as a function of volumetric liquid water content
   USE soil_utils_module,only:dTheta_dPsi          ! compute derivative of the soil moisture characteristic w.r.t. psi (m-1)
-  USE soil_utils_module,only:dPsi_dTheta          ! compute derivative of the soil moisture characteristic w.r.t. theta (m)
   USE soil_utils_module,only:dHydCond_dPsi        ! compute derivative in hydraulic conductivity w.r.t. matric head (s-1)
   USE soil_utils_module,only:dIceImpede_dTemp     ! compute the derivative in the ice impedance factor w.r.t. temperature (K-1)
   USE soil_utils_module,only:dVolFracTot_dPsi     ! derivative of the smoothed retention curve w.r.t. matric head (m-1)
@@ -668,7 +667,6 @@ contains
    theta_sat => in_diagv_node % theta_sat, & ! soil porosity (-)
    theta_res => in_diagv_node % theta_res, & ! soil residual volumetric water content (-)
    ! output: derivative in the soil water characteristic
-   scalardPsi_dTheta => out_diagv_node % scalardPsi_dTheta, & ! derivative in the soil water characteristic
    scalardTheta_dPsi => out_diagv_node % scalardTheta_dPsi, & ! derivative in the soil water characteristic
    ! output: error control
    err     => out_diagv_node % err    , & ! error code
@@ -676,7 +674,6 @@ contains
   &)
 
    scalardTheta_dPsi = dTheta_dPsi(scalarMatricHeadLiqTrial,vGn_alpha,theta_res,theta_sat,vGn_n,vGn_m)
-   scalardPsi_dTheta = dPsi_dTheta(scalarVolFracLiqTrial,vGn_alpha,theta_res,theta_sat,vGn_n,vGn_m)
 
   end associate
  end subroutine update_diagv_node_characteristic_derivatives
@@ -770,8 +767,8 @@ contains
                          dTheta_dTk,            & ! intent(in):  derivative in volumetric liquid water content w.r.t. temperature (K-1)
                          f_impede,              & ! intent(in):  ice impedance parameter (-)
                          dIceImpede_dT          ) ! intent(out): derivative in ice impedance factor w.r.t. temperature (K-1)
-   ! compute derivative in hydraulic conductivity w.r.t. temperature
-   dHydCond_dTemp = hydCond_noIce*dIceImpede_dT + dHydCondMicro_dTemp*iceImpedeFac
+   ! compute derivative in hydraulic conductivity w.r.t. temperature, macropores through the liquid head
+   dHydCond_dTemp = hydCond_noIce*dIceImpede_dT + dHydCondMicro_dTemp*iceImpedeFac + dHydCondMacro_dMatric*dPsiLiq_dTemp
 
   end associate
  end subroutine update_diagv_node_hydraulic_conductivity_mixed_form
@@ -842,6 +839,11 @@ subroutine surfaceFlux(io_soilLiqFlux,in_surfaceFlux,io_surfaceFlux,out_surfaceF
   real(rkind)                      :: alpha                               ! shape parameter in the Gamma distribution
   real(rkind)                      :: xLimg                               ! upper limit of the integral
   real(rkind)                      :: dFrozenArea_dRootZoneIce            ! derivative in the frozen area w.r.t. the depth of ice in the root zone (m-1)
+  real(rkind),parameter            :: iceCapSmooth=0.01_rkind             ! ice fraction below which a thawing layer stops capping the layers under it (-)
+  real(rkind)                      :: capIce                              ! depth of root-zone ice capping the surface (m)
+  real(rkind)                      :: wCap                                ! share of a layer's ice that caps the surface (-)
+  real(rkind)                      :: dzCap                               ! root depth within a layer (m)
+  integer(i4b)                     :: ixCap                               ! layer that limits wCap, 0 if none (-)
   ! FUSE
   real(rkind),parameter            :: alpha_LSE=1.e3_rkind                ! smoothness parameter for LSE smoother function
   real(rkind),parameter            :: roundoff_tolerance = 1.e2_rkind * epsilon(1._rkind) ! tolerance for round-off error is near machine epsilon 
@@ -892,6 +894,7 @@ subroutine surfaceFlux(io_soilLiqFlux,in_surfaceFlux,io_surfaceFlux,out_surfaceF
   real(rkind),allocatable,save :: posHead(:)                     ! smooth positive part of matric head in soil layers (m)
   real(rkind),allocatable,save :: dPosHead_dPsi(:)               ! ... smooth positive head w.r.t. matric head in soil layers (-)
   real(rkind),allocatable,save :: dCompHead_dWat(:)              ! ... mean squared positive head w.r.t. hydrology state in soil layers (m)
+  real(rkind),allocatable,save :: dCapIce_dIce(:)                ! ... capping ice depth w.r.t. volumetric ice in soil layers (m)
   ! error control
   logical(lgt) :: return_flag ! logical flag for return statements
   ! one copy of the scratch arrays per thread
@@ -899,14 +902,14 @@ subroutine surfaceFlux(io_soilLiqFlux,in_surfaceFlux,io_surfaceFlux,out_surfaceF
   !$omp& dVolFracIce_dTk, dRootZoneLiq_dWat, dRootZoneIce_dWat, dRootZoneLiq_dTk, dRootZoneIce_dTk, &
   !$omp& dDepthWettingFront_dWat, dDepthWettingFront_dTk, dxMaxInfilRate_dWat, dxMaxInfilRate_dTk, dInfilArea_dWat, &
   !$omp& dInfilArea_dTk, dFrozenArea_dWat, dFrozenArea_dTk, dInfilRate_dWat, dInfilRate_dTk, dS1_dLiq, dS1_T_dLiq, &
-  !$omp& posHead, dPosHead_dPsi, dCompHead_dWat)
+  !$omp& posHead, dPosHead_dPsi, dCompHead_dWat, dCapIce_dIce)
 
   call sizeScratch(1,in_surfaceFlux%nSoil,dPart1, dPart2, dfracCap, dfInfRaw, dVolFracLiq_dWat, dVolFracIce_dWat, &
                   &dVolFracLiq_dTk, dVolFracIce_dTk, dRootZoneLiq_dWat, dRootZoneIce_dWat, dRootZoneLiq_dTk, &
                   &dRootZoneIce_dTk, dDepthWettingFront_dWat, dDepthWettingFront_dTk, dxMaxInfilRate_dWat, &
                   &dxMaxInfilRate_dTk, dInfilArea_dWat, dInfilArea_dTk, dFrozenArea_dWat, dFrozenArea_dTk)
   call sizeScratch(1,in_surfaceFlux%nSoil,dInfilRate_dWat, dInfilRate_dTk, dS1_dLiq, dS1_T_dLiq, posHead, &
-                  &dPosHead_dPsi, dCompHead_dWat)
+                  &dPosHead_dPsi, dCompHead_dWat, dCapIce_dIce)
 
   call initialize_surfaceFlux
 
@@ -1632,18 +1635,36 @@ subroutine update_volFracLiq_derivatives
    soilIceScale        => in_surfaceFlux % soilIceScale       , & ! soil ice scaling factor in Gamma distribution used to define frozen area (m)
    soilIceCV           => in_surfaceFlux % soilIceCV          , & ! soil ice CV in Gamma distribution used to define frozen area (-)
    ! output: frozen area
-   scalarFrozenArea    => io_surfaceFlux % scalarFrozenArea     & ! fraction of area that is considered impermeable due to soil ice (-)
+   scalarFrozenArea    => io_surfaceFlux % scalarFrozenArea   , & ! fraction of area that is considered impermeable due to soil ice (-)
+   nRoots              => in_surfaceFlux % nRoots             , & ! number of soil layers with roots (-)
+   mLayerVolFracIce    => in_surfaceFlux % mLayerVolFracIce   , & ! volumetric ice content in each soil layer (-)
+   mLayerDepth         => in_surfaceFlux % mLayerDepth        , & ! depth of each soil layer (m)
+   iLayerHeight        => in_surfaceFlux % iLayerHeight       , & ! height at the interface of each layer for soil layers only (m)
+   rootingDepth        => in_surfaceFlux % rootingDepth         & ! rooting depth (m)
   &)
+   ! ice capping the surface: each root layer's ice counts by how frozen the layers above it are, so ice under a thawed layer does not seal it
+   capIce = 0._rkind
+   dCapIce_dIce(:) = 0._rkind
+   wCap = 1._rkind; ixCap = 0
+   do iLayer=1,nRoots
+     dzCap = merge(min(mLayerDepth(iLayer),rootingDepth - iLayerHeight(iLayer-1)), mLayerDepth(iLayer), iLayer==nRoots)
+     capIce = capIce + wCap*mLayerVolFracIce(iLayer)*dzCap
+     dCapIce_dIce(iLayer) = dCapIce_dIce(iLayer) + wCap*dzCap
+     if (ixCap > 0) dCapIce_dIce(ixCap) = dCapIce_dIce(ixCap) + mLayerVolFracIce(iLayer)*dzCap/iceCapSmooth
+     if (mLayerVolFracIce(iLayer)/iceCapSmooth < wCap) then
+       wCap = mLayerVolFracIce(iLayer)/iceCapSmooth; ixCap = iLayer
+     end if
+   end do
    ! define the impermeable area and derivatives due to frozen ground
-   if (rootZoneIce > verySmaller) then       ! (avoid divide by zero)
+   if (capIce > verySmaller) then       ! (avoid divide by zero)
      alpha = 1._rkind/(soilIceCV**2_i4b)     ! shape parameter in the Gamma distribution
-     xLimg = alpha*soilIceScale/rootZoneIce  ! upper limit of the integral
+     xLimg = alpha*soilIceScale/capIce  ! upper limit of the integral
      scalarFrozenArea = 1._rkind - gammp(alpha,xLimg) ! fraction of frozen area
-     ! the frozen area depends on the ice in every root layer, so it carries a derivative w.r.t. water and temperature in each of them
+     ! the frozen area depends on the ice in every capping root layer, so it carries a derivative w.r.t. water and temperature in each of them
      if(updateInfil)then
-       dFrozenArea_dRootZoneIce = dgammp_dx(alpha,xLimg)*xLimg/rootZoneIce
-       dFrozenArea_dWat(:) = dFrozenArea_dRootZoneIce*dRootZoneIce_dWat(:)
-       dFrozenArea_dTk(:)  = dFrozenArea_dRootZoneIce*dRootZoneIce_dTk(:)
+       dFrozenArea_dRootZoneIce = dgammp_dx(alpha,xLimg)*xLimg/capIce
+       dFrozenArea_dWat(1:nRoots) = dFrozenArea_dRootZoneIce*dCapIce_dIce(1:nRoots)*dVolFracIce_dWat(1:nRoots)
+       dFrozenArea_dTk(1:nRoots)  = dFrozenArea_dRootZoneIce*dCapIce_dIce(1:nRoots)*dVolFracIce_dTk(1:nRoots)
      end if
    else
      scalarFrozenArea = 0._rkind ! derivatives are zero

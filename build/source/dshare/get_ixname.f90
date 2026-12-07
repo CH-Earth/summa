@@ -249,6 +249,7 @@ contains
   case('tempCritRain'             ); get_ixParam = iLookPARAM%tempCritRain           ! critical temperature where precipitation is rain (K)
   case('tempRangeTimestep'        ); get_ixParam = iLookPARAM%tempRangeTimestep      ! temperature range over the time step (K)
   case('frozenPrecipMultip'       ); get_ixParam = iLookPARAM%frozenPrecipMultip     ! frozen precipitation multiplier (-)
+  case('precipMultip'             ); get_ixParam = iLookPARAM%precipMultip           ! precipitation multiplier, rain and snow (-)
   case('precipElevGrad'           ); get_ixParam = iLookPARAM%precipElevGrad         ! fractional change in precipitation per metre above the HRU elevation (m-1)
   ! freezing curve for snow
   case('snowfrz_scale'            ); get_ixParam = iLookPARAM%snowfrz_scale          ! scaling parameter for the freezing curve for snow (K-1)
@@ -793,6 +794,7 @@ contains
   case('mLayerColumnInflowNrg'          ); get_ixFlux = iLookFLUX%mLayerColumnInflowNrg            ! heat the lateral inflow carries into each soil layer, above freezing (W)
   case('mLayerLatInflowNrgFlux'         ); get_ixFlux = iLookFLUX%mLayerLatInflowNrgFlux           ! energy source in each soil layer from the lateral inflow (J m-3 s-1)
   case('mLayerSoilAdvNrgFlux'           ); get_ixFlux = iLookFLUX%mLayerSoilAdvNrgFlux             ! energy source in each soil layer from water entering from above and below (J m-3 s-1)
+  case('scalarRunoffMatHeat'            ); get_ixFlux = iLookFLUX%scalarRunoffMatHeat              ! heat the surface runoff takes up running through thawed soil over frozen ground (W m-2)
   ! return missing if variable not found
   case default
    get_ixFlux = integerMissing
@@ -920,6 +922,7 @@ contains
   case('dSoilAdv_dqBelow'               ); get_ixDeriv = iLookDERIV%dSoilAdv_dqBelow                ! derivative of the soil advective energy source w.r.t. the water flux through the base of the layer
   case('dCanopyAdv_dNet'                ); get_ixDeriv = iLookDERIV%dCanopyAdv_dNet                 ! derivative of the canopy advective energy source w.r.t. the net canopy liquid flux
   case('dSoilAdv_dCanLiq'               ); get_ixDeriv = iLookDERIV%dSoilAdv_dCanLiq                ! derivative of the top soil layer advective energy source w.r.t. canopy liquid water
+  case('dSoilAdv_dqMat'                 ); get_ixDeriv = iLookDERIV%dSoilAdv_dqMat                  ! derivative of the soil advective energy source w.r.t. the surface runoff running through the layer
 
   case default
    get_ixDeriv = integerMissing
@@ -1107,6 +1110,7 @@ contains
   case('glacFirnRunoffFuture'          ); get_ixBvar = iLookBVAR%glacFirnRunoffFuture            ! per glacier firn reservoir runoff in future time steps (m s-1)
   case('glacierRoutedRunoff'           ); get_ixBvar = iLookBVAR%glacierRoutedRunoff             ! lapsed glacier runoff (m s-1)
   case('basin__GlacierMassChange'      ); get_ixBvar = iLookBVAR%basin__GlacierMassChange        ! glacier mass change per unit glacier area (kg m-2 s-1)
+  case('basin__AreaWaterDebt'          ); get_ixBvar = iLookBVAR%basin__AreaWaterDebt            ! water the runoff owes to area changes (m)
   ! get to here if cannot find the variable
   case default
    get_ixBvar = integerMissing

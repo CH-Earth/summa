@@ -119,5 +119,5 @@ echo "wrote ${ROOT}/stub_template.toml"
 echo
 NP=$((CASES_PER_NODE * 2))
 echo "run it with (-np must be divisible by cases_per_node = ${CASES_PER_NODE}):"
-echo "  mpirun -np ${NP} ${SUMMA_ROOT}/bin/summa_sundials_mizuroute_opt.exe \\"
+echo "  OPENBLAS_NUM_THREADS=1 mpirun -np ${NP} ${SUMMA_ROOT}/bin/summa_sundials_mizuroute_opt.exe \\"
 echo "         --manifest ${ROOT}/stub_manifest.toml --home ${ROOT}"

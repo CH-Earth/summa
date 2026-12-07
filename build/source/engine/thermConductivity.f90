@@ -59,6 +59,11 @@ implicit none
 private
 public::init_thermConductivity
 public::thermConductivity
+! lambda_wetsoil**(1-theta_sat) * lambda_water**theta_sat for the last nMemo soils, per thread
+integer(i4b),parameter :: nMemo=8
+real(rkind),save       :: memo(3,nMemo)=-1._rkind
+integer(i4b),save      :: iMemo=0
+!$omp threadprivate(memo, iMemo)
 contains
 
 ! **********************************************************************************************************
@@ -479,7 +484,7 @@ subroutine thermConductivity(&
             ! ** function of soil wetness
             case(funcSoilWet)
               ! compute the thermal conductivity of the wet material (W m-1)
-              lambda_wet  = lambda_wetsoil**( 1._rkind - theta_sat(iSoil) ) * lambda_water**theta_sat(iSoil) * lambda_ice**(theta_sat(iSoil) - mLayerVolFracLiq(iLayer))
+              lambda_wet  = wetSoilBase(lambda_wetsoil, theta_sat(iSoil)) * lambda_ice**(theta_sat(iSoil) - mLayerVolFracLiq(iLayer))
               dlambda_wet_dWat = -lambda_wet * log(lambda_ice) * dVolFracLiq_dWat
               dlambda_wet_dTk  = -lambda_wet * log(lambda_ice) * dVolFracLiq_dTk
 
@@ -629,5 +634,24 @@ subroutine thermConductivity(&
 
 end subroutine thermConductivity
 
+
+! **********************************************************************************************************
+! private function wetSoilBase: lambda_wetsoil**(1-theta_sat) * lambda_water**theta_sat (W m-1), reused for repeated soils
+! **********************************************************************************************************
+function wetSoilBase(lambda_wetsoil, theta_sat)
+  implicit none
+  real(rkind),intent(in) :: lambda_wetsoil   ! thermal conductivity of wet soil (W m-1)
+  real(rkind),intent(in) :: theta_sat        ! porosity (-)
+  real(rkind)            :: wetSoilBase      ! conductivity of the saturated unfrozen material (W m-1)
+  integer(i4b)           :: i
+  do i=1,nMemo
+    if(memo(1,i)==lambda_wetsoil .and. memo(2,i)==theta_sat)then
+      wetSoilBase = memo(3,i); return
+    end if
+  end do
+  wetSoilBase = lambda_wetsoil**( 1._rkind - theta_sat ) * lambda_water**theta_sat
+  iMemo = mod(iMemo,nMemo) + 1
+  memo(:,iMemo) = [lambda_wetsoil, theta_sat, wetSoilBase]
+end function wetSoilBase
 
 end module thermConductivity_module

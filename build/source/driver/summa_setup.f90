@@ -55,9 +55,7 @@ USE globalData,only:mpar_meta,bpar_meta ! parameter metadata structures
 
 ! look-up values for the choice of variable in energy equations (BE residual or IDA state variable)
 USE mDecisions_module,only:&
-  closedForm,    &                      ! use temperature with closed form heat capacity
-  enthalpyForm,  &                      ! use enthalpy with soil temperature-enthalpy lookup tables
-  enthalpyFormAN                        ! use enthalpy with soil temperature-enthalpy analytical solution
+  enthalpyForm                          ! use enthalpy with soil temperature-enthalpy lookup tables
 
 ! named variables to define LAI decisions
 USE mDecisions_module,only:&
@@ -206,7 +204,6 @@ subroutine summa_paramInit(summa1_struc, err, message)
  character(len=256)                    :: attrFile           ! attributes file name
  integer(i4b)                          :: iGRU,iHRU,iDOM     ! looping variables
  integer(i4b)                          :: iVar               ! looping variables
- real(rkind)                           :: absEnergyFac       ! multiplier for absolute value of energy state variable
  ! ---------------------------------------------------------------------------------------
  summaVars: associate(&
   attrStruct           => summa1_struc%attrStruct          , & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
@@ -237,18 +234,11 @@ subroutine summa_paramInit(summa1_struc, err, message)
  ! *****************************************************************************
 
  ! read default values and constraints for model parameters (local column)
- select case(model_decisions(iLookDECISIONS%nrgConserv)%iDecision)
-   case (closedForm) ! ida temperature state variable
-     absEnergyFac = 1.e2_rkind ! energy state variable is 2 orders of magnitude larger than mass state variable
-   case (enthalpyForm, enthalpyFormAN) ! ida enthalpy state variable
-     absEnergyFac = 1.e7_rkind ! energy state variable is 7 orders of magnitude larger than mass state variable
-   case default; err=20; message=trim(message)//'unable to identify option for energy conservation'; return
- end select ! (option for energy conservation)
- call read_parameter_defaults(LOCALPARAM_INFO,.TRUE., absEnergyFac,mpar_meta,localParFallback,err,cmessage)
+ call read_parameter_defaults(LOCALPARAM_INFO,.TRUE.,mpar_meta,localParFallback,err,cmessage)
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  ! read default values and constraints for model parameters (basin-average)
- call read_parameter_defaults(BASINPARAM_INFO,.FALSE.,absEnergyFac, bpar_meta,basinParFallback,err,cmessage)
+ call read_parameter_defaults(BASINPARAM_INFO,.FALSE.,bpar_meta,basinParFallback,err,cmessage)
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  ! *****************************************************************************
@@ -372,6 +362,7 @@ subroutine summa_paramUpdate(summa1_struc, err, message)
 
   ! initialize glacier runoff in future time steps (will be overwritten by initial conditions file values if present)
   bvarStruct%gru(iGRU)%var(iLookBVAR%glacIceRunoffFuture)%dat  = 0._rkind
+  bvarStruct%gru(iGRU)%var(iLookBVAR%basin__AreaWaterDebt)%dat = 0._rkind
   bvarStruct%gru(iGRU)%var(iLookBVAR%glacSnowRunoffFuture)%dat = 0._rkind
   bvarStruct%gru(iGRU)%var(iLookBVAR%glacFirnRunoffFuture)%dat = 0._rkind
 
