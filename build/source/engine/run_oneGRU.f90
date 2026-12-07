@@ -113,6 +113,8 @@ subroutine run_oneGRU(&
                       ixComputeVegFlux,   & ! intent(inout): flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
                       ! data structures (input)
                       timeVec,            & ! intent(in):    model time data
+                      fracJulDay,         & ! intent(in):    fractional days since the start of the year
+                      yearLength,         & ! intent(in):    number of days in the current year
                       typeHRU,            & ! intent(in):    local classification of soil veg etc. for each HRU
                       idHRU,              & ! intent(in):    local values of hru and gru IDs
                       attrHRU,            & ! intent(in):    local attributes for each HRU
@@ -147,6 +149,8 @@ subroutine run_oneGRU(&
   type(hru_dom_d)         , intent(inout) :: dt_init              ! used to initialize the length of the sub-step for each domain
   type(hru_i)             , intent(inout) :: ixComputeVegFlux     ! flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
   ! data structures (input)
+  real(rkind)             , intent(in)    :: fracJulDay           ! fractional days since the start of the year
+  integer(i4b)            , intent(in)    :: yearLength           ! number of days in the current year
   type(var_i)             , intent(in)    :: timeVec              ! x%var(:)                               -- model time data
   type(hru_int)           , intent(in)    :: typeHRU              ! x%hru(:)%var(:)                        -- local classification of soil veg etc. for each HRU
   type(hru_int8)          , intent(in)    :: idHRU                ! x%hru(:)%var(:)                        -- local values of hru and gru IDs
@@ -228,10 +232,10 @@ subroutine run_oneGRU(&
   real(rkind),parameter               :: aspect_tol=1.e-12_rkind        ! tolerance for undefined circular mean
   ! ----------------------------------------------------------------------------------------------------------------------------------------------
   ! initialize error control
-  err=0; write(message, '(A21,I0,A10,I0,A2)' ) 'run_oneGRU (gru_nc = ',gruInfo%gru_nc,', gruId = ',gruInfo%gru_id,')/'
+  err=0; message=''
 
   if(model_decisions(iLookDECISIONS%spatial_gw)%iDecision == singleBasin)then
-    message=trim(message)//'multi_driver/bigBucket groundwater code not transferred from old code base yet'
+    call setGruErrorMessage('multi_driver/bigBucket groundwater code not transferred from old code base yet')
     err=20; return
   endif
 
@@ -266,7 +270,10 @@ subroutine run_oneGRU(&
     do iDOM = 1, gruInfo%hruInfo(iHRU)%domCount
       associate(typeDOM => gruInfo%hruInfo(iHRU)%domInfo(iDOM)%dom_type, &
                 DOMarea => progHRU%hru(iHRU)%dom(iDOM)%var(iLookPROG%DOMarea)%dat(1))
-        if(typeDOM==wetland)then; err=20; message=trim(message)//'ERROR:  wetland fluxes not yet implemented'; return; endif
+        if(typeDOM==wetland)then
+          err=20; call setGruErrorMessage('ERROR:  wetland fluxes not yet implemented')
+          return
+        endif
         fluxHRU%hru(iHRU)%dom(iDOM)%var(iLookFLUX%mLayerColumnInflow)%dat(:) = 0._rkind
         fluxHRU%hru(iHRU)%dom(iDOM)%var(iLookFLUX%mLayerColumnInflowNrg)%dat(:) = 0._rkind
         if(typeDOM/=glacCln1 .and. typeDOM/=glacCln2 .and. typeDOM/=glacDbr) cycle
@@ -287,7 +294,7 @@ subroutine run_oneGRU(&
                       sec_since_last_update,                            & ! intent(out):   seconds since last glacier area update
                       ! error control
                       err, cmessage)                                       ! intent(out):   error control
-          if(err/=0)then; err=30; message=trim(message)//trim(cmessage); return; endif
+          if(err/=0)then; err=30; call setGruErrorMessage(cmessage); return; endif
           checkedUpdateTime = .true.
         endif
       end associate
@@ -302,7 +309,7 @@ subroutine run_oneGRU(&
   ! ----- order the HRUs so that an HRU is run after everything that drains into it -----------------------------------------
   ! the topology is static and the match below is O(hruCount^2), so build the order once per GRU
   allocate(downIdx(gruInfo%hruCount), inDegree(gruInfo%hruCount), hruOrder(gruInfo%hruCount), stat=err)
-  if(err/=0)then; message=trim(message)//'problem allocating cascade ordering arrays'; return; endif
+  if(err/=0)then; call setGruErrorMessage('problem allocating cascade ordering arrays'); return; endif
 
   if(allocated(gruInfo%hruOrder))then
     downIdx  = gruInfo%downIdx
@@ -365,8 +372,8 @@ subroutine run_oneGRU(&
     endif
   end do
   if(nOrder /= gruInfo%hruCount)then
-    err=20; message=trim(message)//'the downHRUindex cascade network contains a loop, so the HRUs cannot be ordered upslope to &
-      &downslope (check downHRUindex in the attributes file)'; return
+    err=20; call setGruErrorMessage('the downHRUindex cascade network contains a loop, so the HRUs cannot be ordered upslope to &
+      &downslope (check downHRUindex in the attributes file)'); return
   endif
 
   ! keep it in this GRU's own gru_struc entry for every later step
@@ -396,6 +403,8 @@ subroutine run_oneGRU(&
                    gruInfo%hruInfo(iHRU)%domCount, & ! intent(in):    total number of domains
                    gruInfo%hruInfo(iHRU)%domInfo,  & ! intent(inout): domain type and layer information
                    ! data structures (input)
+                   fracJulDay,                    & ! intent(in):    fractional days since the start of the year
+                   yearLength,                    & ! intent(in):    number of days in the current year
                    typeHRU%hru(iHRU),              & ! intent(in):    local classification of soil veg etc. for each HRU
                    attrHRU%hru(iHRU),              & ! intent(in):    local attributes for each HRU
                    lookupHRU%hru(iHRU),            & ! intent(in):    local lookup tables for each HRU
@@ -409,7 +418,7 @@ subroutine run_oneGRU(&
                    fluxHRU%hru(iHRU),              & ! intent(inout): model fluxes for a local HRU
                    ! error control
                    err,cmessage)                      ! intent(out):   error control
-    if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+    if(err/=0)then; call setGruErrorMessage(cmessage); return; endif
     ixComputeVegFlux%hru(iHRU) = merge(yes, no, computeVegFluxFlag)
 
     ! ----- lateral flow to the downslope HRU, and area-weighted basin (GRU) fluxes ------------------------------------------
@@ -553,7 +562,7 @@ subroutine run_oneGRU(&
                 bvarData%var(iLookBVAR%glacFirnRunoffFuture)%dat,   & ! intent(inout): per glacier firn reservoir runoff in future time steps (m s-1)
                 bvarData%var(iLookBVAR%glacierRoutedRunoff)%dat(1), & ! intent(out):   routed glacier runoff (m s-1)
                 err,cmessage)              ! error control
-  if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
+  if(err/=0)then; err=20; call setGruErrorMessage(cmessage); return; endif
 
   associate(bvar => bvarData%var, totalArea => bvarData%var(iLookBVAR%basin__totalArea)%dat(1))
     ! total runoff: with a deep aquifer the column outflow is zero; without one, either the column outflow
@@ -573,7 +582,7 @@ subroutine run_oneGRU(&
                    bvar(iLookBVAR%averageInstantRunoff)%dat(1),          & ! intent(out):   instantaneous runoff (m s-1)
                    bvar(iLookBVAR%averageRoutedRunoff)%dat(1),           & ! intent(out):   routed runoff (m s-1)
                    err,cmessage)                                           ! intent(out):   error control
-    if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
+    if(err/=0)then; err=20; call setGruErrorMessage(cmessage); return; endif
 
     ! add glacier runoff to overland runoff
     bvar(iLookBVAR%averageInstantRunoff)%dat(1) = bvar(iLookBVAR%averageInstantRunoff)%dat(1) + glacIceMelt + glacSnowMelt + glacFirnMelt
@@ -620,7 +629,7 @@ subroutine run_oneGRU(&
                   glac_ablFrac,                               & ! intent(out):   fraction of glacier domain that is ablation area
                   ! error handling
                   err, cmessage)                                ! intent(out):   error control
-    if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
+    if(err/=0)then; err=20; call setGruErrorMessage(cmessage); return; endif
 
     ! update the glacier domains and their layers in each HRU
     allocate(newDOM(gruInfo%hruCount, maxval(gruInfo%hruInfo(:)%domCount)))
@@ -657,7 +666,7 @@ subroutine run_oneGRU(&
                       fluxHRU%hru(iHRU)%dom(iDOM),               & ! intent(inout): model fluxes
                       ! error handling
                       err, cmessage)                               ! intent(out):   error control
-          if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
+          if(err/=0)then; err=20; call setGruErrorMessage(cmessage); return; endif
           newDOM(iHRU,iDOM) = newDOM(iHRU,iDOM) .and. progHRU%hru(iHRU)%dom(iDOM)%var(iLookPROG%DOMarea)%dat(1) > 0._rkind
         end associate
       enddo ! (looping through domains)
@@ -708,7 +717,7 @@ subroutine run_oneGRU(&
                     fluxHRU%hru(iHRU)%dom(iDOM),              & ! intent(inout): model fluxes
                     err, cmessage)                              ! intent(out):   error control
         endif
-        if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
+        if(err/=0)then; err=20; call setGruErrorMessage(cmessage); return; endif
         gruInfo%hruInfo(iHRU)%domInfo(iDOM)%nSnow = indxHRU%hru(iHRU)%dom(iDOM)%var(iLookINDEX%nSnow)%dat(1)
       enddo
     enddo
@@ -784,6 +793,19 @@ subroutine run_oneGRU(&
   elapsedUpdateArea = elapsedUpdateArea + elapsedSec(startUpdateArea,endUpdateArea)
 
   deallocate(downIdx,inDegree,hruOrder)
+
+contains
+
+  ! ************************************************************************************
+  ! internal subroutine setGruErrorMessage: add the GRU context to an error
+  ! ************************************************************************************
+  subroutine setGruErrorMessage(detail)
+    character(*), intent(in) :: detail  ! error reported at the point of failure
+
+    write(message,'(A21,I0,A10,I0,A2)') &
+      'run_oneGRU (gru_nc = ', gruInfo%gru_nc, ', gruId = ', gruInfo%gru_id, ')/'
+    message=trim(message)//trim(detail)
+  end subroutine setGruErrorMessage
 
 end subroutine run_oneGRU
 

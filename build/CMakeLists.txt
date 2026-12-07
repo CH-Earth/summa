@@ -30,6 +30,7 @@ option(USE_SUNDIALS "Use IDA solver from SUNDIALS suite" OFF)
 option(USE_NEXTGEN "Use NextGen Framework" OFF)
 option(USE_NGEN_FORCING "Use framework-supplied forcing when USE_NEXTGEN=ON" ON)
 option(USE_NGEN_OUTPUT "Use framework-managed output when USE_NEXTGEN=ON" ON)
+option(USE_OPENMP "Build SUMMA with Fortran OpenMP" OFF)
 option(USE_OPENWQ "Use OpenWQ Framework" OFF)
 option(USE_MPI "Use MPI parallelization" OFF)
 option(USE_TOML "Build the TOML configuration reader (needed for -c)" OFF)
@@ -66,6 +67,10 @@ set(NUMREC_DIR ${F_MASTER}/build/source/numrec)
 set(PARALLEL_DIR ${F_MASTER}/build/source/parallel)
 
 # Handle optional external libraries
+
+if (USE_OPENMP)
+    find_package(OpenMP REQUIRED COMPONENTS Fortran)
+endif()
 
 # SUNDIALS
 if (USE_SUNDIALS)
@@ -121,6 +126,9 @@ if (USE_MPI)
         SUMMA_NRTYPE
         MPI::MPI_Fortran
     )
+    if (USE_OPENMP)
+        target_link_libraries(PARALLEL_UTILS PUBLIC OpenMP::OpenMP_Fortran)
+    endif()
 endif()
 
 # TOML parser
@@ -243,6 +251,13 @@ endif()
 
 # Use the configured Fortran options for mizuRoute and its coupling layers.
 set(FLAGS_MIZU ${FLAGS_ALL})
+
+# Enable OpenMP for SUMMA after preserving mizuRoute's compiler flags.
+if (USE_OPENMP)
+    list(APPEND FLAGS_NOAH ${OpenMP_Fortran_FLAGS})
+    list(APPEND FLAGS_ALL ${OpenMP_Fortran_FLAGS})
+endif()
+
 
 # Assemble all of the SUMMA sub-routines
 
@@ -402,6 +417,9 @@ if(USE_NEXTGEN)
 	endif()
 	target_compile_options(summabmi PRIVATE ${FLAGS_ALL})
 	target_link_libraries(summabmi PUBLIC SUMMA_TYPES ${EXT_TARGETS} iso_c_bmi SUMMA_NOAHMP SUMMA_COMM)
+	if (USE_OPENMP)
+		target_link_libraries(summabmi PUBLIC OpenMP::OpenMP_Fortran)
+	endif()
 
 	set_target_properties(summabmi PROPERTIES VERSION ${PROJECT_VERSION})
 	include(GNUInstallDirs)
@@ -419,6 +437,10 @@ else()
   add_library(summa SHARED ${SUMMA_ALL})
   target_compile_options(summa PRIVATE ${FLAGS_ALL})
   target_link_libraries(summa PUBLIC SUMMA_TYPES ${EXT_TARGETS} SUMMA_NOAHMP SUMMA_COMM ${LIBRARY_LINKS})
+  if (USE_OPENMP)
+    target_link_libraries(summa PUBLIC OpenMP::OpenMP_Fortran)
+  endif()
+
   if (USE_TOML)
     target_link_libraries(summa PRIVATE toml-f-lib)
     target_include_directories(summa PRIVATE ${CMAKE_BINARY_DIR}/toml-f/include)
