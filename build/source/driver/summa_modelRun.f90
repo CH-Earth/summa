@@ -310,13 +310,12 @@ contains
  end associate summaVars2
  !$omp end parallel
 
- associate(t => summa1_struc%timeStruct%var)
- write(stepStamp,'(a,i0,a,i4.4,2("-",i2.2),1x,i2.2,":",i2.2,a)') 'step ', modelTimeStep, &
-       ' (', t(iLookTIME%iyyy), t(iLookTIME%im), t(iLookTIME%id), t(iLookTIME%ih), t(iLookTIME%imin), '): '
- end associate
-
  ! report the first GRU that failed, with the time step it failed on
  if(any(errGRU/=0))then
+  associate(t => summa1_struc%timeStruct%var)
+   write(stepStamp,'(a,i0,a,i4.4,2("-",i2.2),1x,i2.2,":",i2.2,a)') 'step ', modelTimeStep, &
+         ' (', t(iLookTIME%iyyy), t(iLookTIME%im), t(iLookTIME%id), t(iLookTIME%ih), t(iLookTIME%imin), '): '
+  end associate
   iGRU = findloc(errGRU/=0, .true., dim=1)
   write(cmessage,'(a,i0,a)') 'gruId ', gru_struc(iGRU)%gru_id, ','
   message=trim(message)//trim(cmessage)//' '//stepStamp(1:len_trim(stepStamp)+1)//trim(msgGRU(iGRU))
