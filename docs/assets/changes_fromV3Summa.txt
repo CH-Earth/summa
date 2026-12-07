@@ -354,5 +354,3 @@ AFTER tag of v4.0.0-exp-Sundials
 -102) Lateral soil flow on a constant conductivity profile: each layer drains at its own macropore conductivity; uniform columns unchanged, commit f0633dc2 Dec 2, 2026
  106) IDA tolerance on every energy state (canopy air, vegetation, layers) is its temperature tolerance times its heat capacity under an enthalpy form, commit bbd757f6 Dec 4, 2026 and 52c2051c Dec 7, 2026
 -107) A buried canopy takes the air temperature, so it re-emerges at the current air temperature, not the one it was buried with, commits fe23f971 and a3516ba0 Dec 7, 2026
--108) BE glacier ice: water squeezed out as the ice thins counts in the averaged melt over the whole step, not only the last substep's share, commit ccc628aa Dec 7, 2026
--109) Glacier ice thickened by refreezing keeps its liquid mass, no longer gaining water at a constant liquid fraction, commit 0d28fc97 Dec 7, 2026
