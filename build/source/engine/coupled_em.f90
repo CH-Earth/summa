@@ -169,6 +169,7 @@ subroutine coupled_em(&
   USE var_derive_module,only:calcHeight                         ! module to calculate height at layer interfaces and layer mid-point
   USE snowGlceDepth_module,only:snowGlceDepth                   ! compute snow/glce depth
   USE convertEnthalpyTemp_module,only:T2enthTemp_veg            ! convert temperature to enthalpy for vegetation
+  USE convertEnthalpyTemp_module,only:T2enthTemp_cas            ! convert temperature to enthalpy for the canopy air space
   USE convertEnthalpyTemp_module,only:T2enthTemp_snLaGl         ! convert temperature to enthalpy for snow, lake, and ice
   USE convertEnthalpyTemp_module,only:T2enthTemp_soil           ! convert temperature to enthalpy for soil
   USE convertEnthalpyTemp_module,only:enthTemp_or_enthalpy      ! add phase change terms to delta temperature component of enthalpy or vice versa
@@ -580,6 +581,14 @@ subroutine coupled_em(&
 
     ! flag the case where number of vegetation states has changed
     modifiedVegState = (computeVegFlux.neqv.computeVegFluxOld)
+
+    ! a buried canopy, and one just emerging from the snow, takes the air temperature rather than keeping the one it was buried with
+    if(.not.noVeg .and. .not.(computeVegFlux .and. computeVegFluxOld))then
+      prog_data%var(iLookPROG%scalarCanairTemp)%dat(1) = forc_data%var(iLookFORCE%airtemp)
+      prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1) = forc_data%var(iLookFORCE%airtemp)
+      if(enthalpyStateVec .or. computeEnthalpy) &
+        call T2enthTemp_cas(forc_data%var(iLookFORCE%airtemp), prog_data%var(iLookPROG%scalarCanairEnthalpy)%dat(1))
+    end if
 
     ! *** compute wetted canopy area...
     ! ---------------------------------
