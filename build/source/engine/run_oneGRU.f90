@@ -603,7 +603,8 @@ subroutine run_oneGRU(&
 
   ! ----- update the glacier area, and the glacier and upland domains ------------------------------------------------------
   call date_and_time(values=startUpdateArea)
-  call areaContent(1, err, cmessage); if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+  call areaContent(1, err, cmessage)
+  if(err/=0)then; call setGruErrorMessage(cmessage); return; endif
   if(updateGlacArea)then
     call glacAreaChange(&
                   ! model control
@@ -801,8 +802,10 @@ subroutine run_oneGRU(&
       end associate
     enddo ! (looping through HRUs)
   endif ! (if updated glacier or wetland area)
-  call areaMove(err, cmessage); if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
-  call areaContent(2, err, cmessage); if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+  call areaMove(err, cmessage)
+  if(err/=0)then; call setGruErrorMessage(cmessage); return; endif
+  call areaContent(2, err, cmessage)
+  if(err/=0)then; call setGruErrorMessage(cmessage); return; endif
   call date_and_time(values=endUpdateArea)
   !$omp atomic update
   elapsedUpdateArea = elapsedUpdateArea + elapsedSec(startUpdateArea,endUpdateArea)
