@@ -767,8 +767,8 @@ contains
                          dTheta_dTk,            & ! intent(in):  derivative in volumetric liquid water content w.r.t. temperature (K-1)
                          f_impede,              & ! intent(in):  ice impedance parameter (-)
                          dIceImpede_dT          ) ! intent(out): derivative in ice impedance factor w.r.t. temperature (K-1)
-   ! compute derivative in hydraulic conductivity w.r.t. temperature
-   dHydCond_dTemp = hydCond_noIce*dIceImpede_dT + dHydCondMicro_dTemp*iceImpedeFac
+   ! compute derivative in hydraulic conductivity w.r.t. temperature, macropores through the liquid head
+   dHydCond_dTemp = hydCond_noIce*dIceImpede_dT + dHydCondMicro_dTemp*iceImpedeFac + dHydCondMacro_dMatric*dPsiLiq_dTemp
 
   end associate
  end subroutine update_diagv_node_hydraulic_conductivity_mixed_form
