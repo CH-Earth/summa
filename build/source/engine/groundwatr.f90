@@ -318,6 +318,7 @@ subroutine computBaseflow(&
   real(rkind),allocatable,save       :: zActive(:)            ! water table thickness associated with storage below and including the given layer (m)
   real(rkind),allocatable,save       :: trTotal(:)            ! total transmissivity associated with total water table depth zActive (m2 s-1)
   real(rkind),allocatable,save       :: trSoil(:)             ! transmissivity of water in a given layer (m2 s-1)
+  real(rkind),allocatable,save       :: kRatio(:)             ! a layer's macropore conductivity over the first layer's, scaling its constant-profile transmissivity (-)
   ! local variables for the derivatives
   real(rkind),allocatable,save       :: dBaseflow_dVolLiq(:,:) ! derivative in baseflow w.r.t. volumetric liquid water content (s-1)
   real(rkind)                        :: qbTotal               ! total baseflow (m s-1)
@@ -338,11 +339,11 @@ subroutine computBaseflow(&
   ! one copy of the scratch arrays per thread
   !$omp threadprivate(iceImpedeFac, dIceImpede_dT, trSoilNoIce, fieldCapacity_use, xTrans, zActive, trTotal, trSoil, &
   !$omp& depth2capacity, dXdS, dLogFunc_dWat, dExfiltrate_dWat, dExfiltrate_dTk, dCap_dOutflow, dCap_dLiq, &
-  !$omp& dBaseflow_dVolLiq)
+  !$omp& dBaseflow_dVolLiq, kRatio)
 
   call sizeScratch(1,nSoil,iceImpedeFac, dIceImpede_dT, trSoilNoIce, fieldCapacity_use, xTrans, zActive, trTotal, &
                   &trSoil, depth2capacity, dXdS, dLogFunc_dWat, dExfiltrate_dWat, dExfiltrate_dTk, dCap_dOutflow, &
-                  &dCap_dLiq)
+                  &dCap_dLiq, kRatio)
   call sizeScratch(nSoil,nSoil,dBaseflow_dVolLiq)
 
   ! ---------------------------------------------------------------------------------------
@@ -354,6 +355,7 @@ subroutine computBaseflow(&
     mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat(nSnow+nLake+1:nSnow+nLake+nSoil),& ! intent(in):  [dp(:)] depth of each soil layer (m)
     ! input: diagnostic variables
     surfaceHydCond          => flux_data%var(iLookFLUX%mLayerSatHydCondMP)%dat(1),       & ! intent(in):  [dp]    macropore conductivity at the first soil layer midpoint (m s-1)
+    mLayerSatHydCondMP      => flux_data%var(iLookFLUX%mLayerSatHydCondMP)%dat,          & ! intent(in):  [dp(:)] macropore conductivity at the mid-point of each layer (m s-1)
     mLayerSatHydCond        => flux_data%var(iLookFLUX%mLayerSatHydCond)%dat,            & ! intent(in):  [dp(:)] micropore conductivity at the mid-point of each layer (m s-1)
     iLayerSatHydCond        => flux_data%var(iLookFLUX%iLayerSatHydCond)%dat,            & ! intent(in):  [dp(:)] micropore conductivity at layer interfaces, index 0 is the soil surface (m s-1)
     mLayerColumnInflow      => flux_data%var(iLookFLUX%mLayerColumnInflow)%dat,          & ! intent(in):  [dp(:)] inflow into each soil layer (m3/s)
@@ -446,6 +448,11 @@ subroutine computBaseflow(&
 
     ! set un-used portions of the vectors to zero
     if (ixSaturation>1) trSoil(1:ixSaturation-1) = 0._rkind
+
+    ! with a constant profile each layer drains at its own conductivity, so an organic mat over mineral soil drains faster
+    kRatio(1:nSoil) = 1._rkind
+    if (ix_hc_profile==constant) kRatio(1:nSoil) = mLayerSatHydCondMP(1:nSoil)/surfaceHydCond
+    trSoil(1:nSoil) = trSoil(1:nSoil)*kRatio(1:nSoil)
 
     ! ice impedes the lateral flow as it does the vertical, through the same 10**(-f_impede*volFracIce)
     do iLayer=1,nSoil
@@ -545,11 +552,11 @@ subroutine computBaseflow(&
       end do  ! end looping through soil layers
     end do  ! end looping through soil layers
 
-    ! the row scales with the layer's impedance factor and with d(q_capped)/dq, and their own dependences add to the diagonal
+    ! the row scales with the layer's conductivity ratio, impedance factor and d(q_capped)/dq, and their own dependences add to the diagonal
     do iLayer=1,nSoil
-      dBaseflow_dVolLiq(iLayer,:) = dBaseflow_dVolLiq(iLayer,:)*iceImpedeFac(iLayer)*dCap_dOutflow(iLayer)
-      dBaseflow_dWat(iLayer,:)    = dBaseflow_dWat(iLayer,:)   *iceImpedeFac(iLayer)*dCap_dOutflow(iLayer)
-      dBaseflow_dTk(iLayer,:)     = dBaseflow_dTk(iLayer,:)    *iceImpedeFac(iLayer)*dCap_dOutflow(iLayer)
+      dBaseflow_dVolLiq(iLayer,:) = dBaseflow_dVolLiq(iLayer,:)*kRatio(iLayer)*iceImpedeFac(iLayer)*dCap_dOutflow(iLayer)
+      dBaseflow_dWat(iLayer,:)    = dBaseflow_dWat(iLayer,:)   *kRatio(iLayer)*iceImpedeFac(iLayer)*dCap_dOutflow(iLayer)
+      dBaseflow_dTk(iLayer,:)     = dBaseflow_dTk(iLayer,:)    *kRatio(iLayer)*iceImpedeFac(iLayer)*dCap_dOutflow(iLayer)
       dBaseflow_dTk(iLayer,iLayer) = dBaseflow_dTk(iLayer,iLayer) &
                                      + trSoilNoIce(iLayer)*dIceImpede_dT(iLayer)*length2area*dCap_dOutflow(iLayer)
       dBaseflow_dVolLiq(iLayer,iLayer) = dBaseflow_dVolLiq(iLayer,iLayer) + dCap_dLiq(iLayer)

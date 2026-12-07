@@ -14,6 +14,7 @@
 # Usage:  ./test_calibration_bow_pareto.sh [population] [generations] [n_ranks]
 # ---------------------------------------------------------------------------------------
 set -euo pipefail
+export OPENBLAS_NUM_THREADS=1  # one BLAS thread per rank: the matrices are small and idle BLAS threads spin on cores the other ranks need
 
 TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
 SUMMA_ROOT="$(cd "${TEST_DIR}/../../.." && pwd)"

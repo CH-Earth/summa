@@ -229,6 +229,9 @@ AFTER tag of v4.0.0-exp-Sundials
      maxSnowLayers is multiplied by 2.5 when any glacier is present, to allow firn development in the accumulation zone.
      The OpenWQ coupling was updated to be per (HRU, domain) rather than per HRU (see build/source/openwq), commit f16c3488 Sep 10, 2026.
      Next Gen coupling was also updated.
+     Area changes move snow, soil, canopy and bucket water with the area; ground the ice leaves starts saturated at 0 C, the water an update
+      creates is owed by the runoff (new restart basin__AreaWaterDebt), commit 1173fd20 Dec 3, 2026
+     Glacier wind and katabatic air cooling apply on clean ice only; debris-covered glacier domains take the forcing unchanged, commit 86062507 Nov 19, 2026
 -58) Groundwater / TOPMODEL baseflow fixes in computBaseflow (decision groundwatr == qTopmodl), commit dca170cc Sep 10, 2026
       1) The transmissivity integrals are written in terms of the hydraulic conductivity at the soil surface, but the code was passing
          mLayerSatHydCondMP(1), which is the macropore conductivity at the first layer midpoint (already scaled by the depth profile).
@@ -321,6 +324,7 @@ AFTER tag of v4.0.0-exp-Sundials
      -3) soil water super-diagonal no longer overwrites the baseflow derivatives of the layer above, commit d4c44fa7 Oct 21, 2026
      -4) scalar soil water solve zeroes the derivative of the flux from above, which it holds fixed, commit 9b0deb0e Oct 21, 2026
      -5) frozen-soil liquid head derivative w.r.t. total head uses the ratio of retention slopes, finite near saturation, commit ca4c3ad6 Nov 3, 2026
+     -6) frozen-soil conductivity derivative w.r.t. temperature includes the macropores, commit 51721d40 Dec 7, 2026
 -79) Change scalarRootZoneTemp to be the depth-weighed (last root layer truncated at rootingDepth) arithmatic mean, instead of non depth-weighed arithmatic mean. The variable is diagnostic only, not used in model calculations, commit ac1b2fc3 and 219221fe Oct 21, 2026
 -80) A saturated liquid matric potential state passes its pressure to the total matric head in a mass split, commit a56ed482 Oct 21, 2026
  81) Parameter overrides and calibration parameters can target one domain type, name@upland etc., commit 11752915 Oct 21, 2026
@@ -335,6 +339,7 @@ AFTER tag of v4.0.0-exp-Sundials
      Solver failures recoverable in calibration; --home and --persistent-output options; Fir build and SLURM scripts in utils/hpc/fir, commit 88cc8242 Oct 23, 2026
  88) Noah-MP parameters, snow/ice enthalpy tables and elapsedSec days kept per HRU, so HRUs can run concurrently, commit 2cb8db21 Nov 2, 2026
  89) HRU cascade order kept in gru_struc instead of a module cache, elapsedUpdateArea atomic, so GRUs can run under OpenMP, commit c9cdcc34 Nov 2, 2026
+-90) Total water and critical temperature use a quadratic smooth min(psi,0) of width 1e-2 m, effectively only changes saturated soils that freeze (glacier debris), commit 88ccd923 Nov 2, 2026
 -91) Homegrown solver also converges on the depth-integrated snow water residual; binds only in snow deeper than 1 m (glacier firn), commit 0cd46a4e Nov 10, 2026
  92) Sand, silt and clay fractions must be non-negative and add to one, commit 080e1b6e Nov 10, 2026
  93) Parameters precipElevGrad and tempLapseRate added to lapse from the HRU elevation to domain elevation (including relative humidity and longwave solar radiation), commit 06e59ad2 Nov 11, 2026
@@ -344,3 +349,13 @@ AFTER tag of v4.0.0-exp-Sundials
  97) The 'end' restart is written on the last time step, so a run ending at hour 24 now writes its ending state, commit 1ed0e3ff Nov 26, 2026
  98) File manager names starting with '/' are absolute paths, not joined to settingsPath; with statePath set, the initial conditions file falls back to settingsPath if not in statePath, commit f68ed875 Nov 27, 2026
 -99) Lateral soil flow perches on an ice-held soil base (permafrost), not only on a wet one; unfrozen and glacier columns unchanged, commit c6ae746b Nov 26, 2026
+-100) Faster van Genuchten and soil thermal conductivity powers: derivatives built from two powers each, reused for a repeated head or soil (per-thread memos), and an unused dPsi_dTheta dropped, commits 3d80d903 Oct 29, c8a694c0, b824686b, a2f24d17 Dec 3, 2026
+-101) Surface runoff on soil thawed above frozen ground runs through the thawed layers and leaves at the lowest one's temperature, their heat exchanged; other columns unchanged, commit 89833698 Dec 3, 2026
+-102) Lateral soil flow on a constant conductivity profile: each layer drains at its own macropore conductivity; uniform columns unchanged, commit f0633dc2 Dec 2, 2026
+-103) Frozen area from the root-zone ice capping the surface; ice under a thawed layer (permafrost) no longer seals the ground, commit 31031e93 Dec 3, 2026
+ 104) Rain and snow times precipMultip (default 1), snow then times frozenPrecipMultip, commit 9b8072f5 Dec 3, 2026
+ 105) IDA tolerance on every energy state (canopy air, vegetation, layers) is its temperature tolerance times its heat capacity under an enthalpy form, commit bbd757f6 Dec 4, 2026 and 52c2051c Dec 7, 2026
+-106) A buried canopy takes the air temperature, so it re-emerges at the current air temperature, not the one it was buried with, commits fe23f971 and a3516ba0 Dec 7, 2026
+ 107) IDA starts the trial matric head from the stored head, as BE does, commit b01d5a97 Dec 7, 2026
+ 108) Balance diagnostics of a state a solve does not have are realMissing, not a stale value re-added each substep, commit 65262df2 Dec 8, 2026
+ 109) IDA energy tolerances are dimensionless like the water ones (default 1e-5), times 100 K and, under an enthalpy form, the heat capacity, commit c9c51802 Dec 8, 2026

@@ -58,4 +58,5 @@ the top of each before running):
 
 `ncdiff`, `ncap2`, `ncks`, `ncwa`, `ncrename` (NCO), `bc`, and for
 `parallel_sims.sh`, `mpirun` and MPI-enabled SUMMA builds. The R scripts need
-`ncdf4`, and `hydroGOF` for the ones computing KGE/NSE.
+`ncdf4`, and `hydroGOF` for the ones computing KGE/NSE. `parallel_sims.sh` sets
+`OPENBLAS_NUM_THREADS=1`: idle OpenBLAS threads spin on cores the other ranks need.

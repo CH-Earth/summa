@@ -45,6 +45,7 @@ USE var_lookup,only:iLookDIAG              ! named variables for structure eleme
 USE var_lookup,only:iLookFLUX              ! named variables for structure elements
 USE var_lookup,only:iLookPARAM             ! named variables for structure elements
 USE var_lookup,only:iLookINDEX             ! named variables for structure elements
+USE var_lookup,only:iLookFORCE             ! named variables for structure elements
 USE globalData,only:iname_snow             ! named variables for snow
 USE globalData,only:iname_soil             ! named variables for soil
 USE globalData,only:iname_glce             ! named variables for glacier ice
@@ -109,7 +110,7 @@ integer(i4b),parameter  :: nWork=32                   ! number of sets kept per 
 type :: coupled_em_work
   integer(i4b)      :: nLayers(4)=-1                   ! snow, lake, soil and glacier ice layers the set was allocated for
   integer(i8b)      :: lastUse=0                       ! call count at the last use of the set
-  type(var_ilength) :: indx_temp,indx_temp0
+  type(var_ilength) :: indx_temp
   type(var_dlength) :: prog_temp,diag_temp,flux_mean,flux_inner
 end type coupled_em_work
 type(coupled_em_work),target :: work(nWork)           ! cached sets
@@ -169,6 +170,7 @@ subroutine coupled_em(&
   USE var_derive_module,only:calcHeight                         ! module to calculate height at layer interfaces and layer mid-point
   USE snowGlceDepth_module,only:snowGlceDepth                   ! compute snow/glce depth
   USE convertEnthalpyTemp_module,only:T2enthTemp_veg            ! convert temperature to enthalpy for vegetation
+  USE convertEnthalpyTemp_module,only:T2enthTemp_cas            ! convert temperature to enthalpy for the canopy air space
   USE convertEnthalpyTemp_module,only:T2enthTemp_snLaGl         ! convert temperature to enthalpy for snow, lake, and ice
   USE convertEnthalpyTemp_module,only:T2enthTemp_soil           ! convert temperature to enthalpy for soil
   USE convertEnthalpyTemp_module,only:enthTemp_or_enthalpy      ! add phase change terms to delta temperature component of enthalpy or vice versa
@@ -208,9 +210,9 @@ subroutine coupled_em(&
   integer(i4b)                         :: nLayers                  ! total number of layers
   integer(i4b)                         :: nState                   ! total number of state variables
   real(rkind)                          :: dtSave                   ! length of last input model whole sub-step (seconds)
+  real(rkind)                          :: numStepsSave             ! solver steps counted before the coupled step (-)
   real(rkind)                          :: dt_sub                   ! length of model sub-step (seconds)
   real(rkind)                          :: dt_wght                  ! weight applied to model sub-step (dt_sub/data_step)
-  real(rkind)                          :: lyr_wght                 ! weight applied to domain layer (layer_depth/domain_depth)
   real(rkind)                          :: dt_solv                  ! seconds in the data step that have been completed
   real(rkind)                          :: dtMultiplier             ! time step multiplier (-) based on what happenned in "opSplittin"
   real(rkind)                          :: minstep,maxstep          ! minimum and maximum time step length (seconds)
@@ -242,7 +244,6 @@ subroutine coupled_em(&
   logical(lgt),parameter               :: backwardsCompatibility=.false.  ! flag to denote a desire to ensure backwards compatibility with previous branches
   logical(lgt)                         :: checkMassBalance_ds      ! flag to check the mass balance over the data step
   type(var_ilength),pointer            :: indx_temp                ! temporary model index variables saved only on outer loop
-  type(var_ilength),pointer            :: indx_temp0               ! temporary model index variables saved every time
   type(var_dlength),pointer            :: prog_temp                ! temporary model prognostic variables
   type(var_dlength),pointer            :: diag_temp                ! temporary model diagnostic variables
   real(rkind),allocatable              :: mLayerVolFracIceInit(:)  ! initial vector for volumetric fraction of ice (-)
@@ -280,11 +281,10 @@ subroutine coupled_em(&
   real(rkind)                          :: meanSenHeatCanopy        ! timestep-average sensible heat flux from the canopy to the canopy air space (W m-2)
   ! balance checks
   logical(lgt)                         :: bal_veg                  ! flag to denote if computed a vegetation balance
-  logical(lgt)                         :: bal_snow                 ! flag to denote if computed a snow balance
-  logical(lgt)                         :: bal_lake                 ! flag to denote if computed a lake balance
-  logical(lgt)                         :: bal_soil                 ! flag to denote if computed a soil balance
-  logical(lgt)                         :: bal_glce                 ! flag to denote if computed a glacier balance
+  logical(lgt)                         :: balNrg(4),balMass(4)     ! flags to denote if computed an energy or water balance (snow, lake, soil, glacier)
   logical(lgt)                         :: bal_aq                   ! flag to denote if computed an aquifer balance
+  integer(i4b)                         :: iDom                     ! layer domain (1 snow, 2 lake, 3 soil, 4 glacier)
+  real(rkind)                          :: domSum(2,4),domDepth(2,4) ! depth-weighted energy (1) and water (2) balance sums and their depths (m) per layer domain
   integer(i4b)                         :: iVar                     ! loop through model variables
   real(rkind)                          :: delCanWat                ! change in canopy water (kg m-2)
   real(rkind)                          :: delLakeWat               ! change in lake water (kg m-2)
@@ -390,7 +390,7 @@ subroutine coupled_em(&
       work(iWork)%nLayers = -1
     end if
     work(iWork)%lastUse = nWorkCall
-    indx_temp => work(iWork)%indx_temp; indx_temp0 => work(iWork)%indx_temp0; prog_temp => work(iWork)%prog_temp
+    indx_temp => work(iWork)%indx_temp; prog_temp => work(iWork)%prog_temp
     diag_temp => work(iWork)%diag_temp; flux_mean => work(iWork)%flux_mean; flux_inner => work(iWork)%flux_inner
 
     ! create temporary data structures for prognostic variables
@@ -403,7 +403,6 @@ subroutine coupled_em(&
 
     ! create temporary data structures for index variables
     call resizeData(indx_meta(:),indx_data,indx_temp,err=err,message=cmessage)
-    call resizeData(indx_meta(:),indx_data,indx_temp0,err=err,message=cmessage)
     if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
 
     ! allocate space for the local fluxes unless the set already holds them
@@ -582,6 +581,14 @@ subroutine coupled_em(&
     ! flag the case where number of vegetation states has changed
     modifiedVegState = (computeVegFlux.neqv.computeVegFluxOld)
 
+    ! a buried canopy, and one just emerging from the snow, takes the air temperature rather than keeping the one it was buried with
+    if(.not.noVeg .and. .not.(computeVegFlux .and. computeVegFluxOld))then
+      prog_data%var(iLookPROG%scalarCanairTemp)%dat(1) = forc_data%var(iLookFORCE%airtemp)
+      prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1) = forc_data%var(iLookFORCE%airtemp)
+      if(enthalpyStateVec .or. computeEnthalpy) &
+        call T2enthTemp_cas(forc_data%var(iLookFORCE%airtemp), prog_data%var(iLookPROG%scalarCanairEnthalpy)%dat(1))
+    end if
+
     ! *** compute wetted canopy area...
     ! ---------------------------------
 
@@ -751,11 +758,9 @@ subroutine coupled_em(&
 
     ! initialize if used a balance
     bal_veg = .false.
-    bal_snow = .false.
-    bal_lake = .false.
-    bal_soil = .false.
-    bal_glce = .false.
-    bal_aq   = .false.
+    balNrg  = .false.
+    balMass = .false.
+    bal_aq  = .false.
 
     ! loop through sub-steps
     substeps: do  ! continuous do statement with exit clause (alternative to "while")
@@ -779,12 +784,6 @@ subroutine coupled_em(&
       if(stepFailure)then ! resize temp to current data, later in code current data is set to lastInnerStep data
         call resizeData(indx_meta(:),indx_temp,indx_data,err=err,message=cmessage)
         if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
-      else ! resize current data to temp0, temp0 is saved for next run
-        call resizeData(indx_meta(:),indx_data,indx_temp0,err=err,message=cmessage)
-        if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
-        do iVar=1,size(indx_data%var)
-          indx_temp0%var(iVar)%dat(:) = indx_data%var(iVar)%dat(:)
-        end do
       endif
 
       ! check if on outer loop, always do outer if after failed step and on then on reduced whole_step
@@ -1095,9 +1094,9 @@ subroutine coupled_em(&
         innerSoilCompress = 0._rkind ! mean total soil compression
         innerBalance = 0._rkind ! mean total balance array
         if (allocated(innerBalanceLayerNrg))  deallocate(innerBalanceLayerNrg)
-        allocate(innerBalanceLayerNrg(nLayers)); innerBalanceLayerNrg = 0._rkind ! mean total balance of energy in layers
+        allocate(innerBalanceLayerNrg(nLayers)); innerBalanceLayerNrg = realMissing ! mean total balance of energy in layers, missing until a solve computes it
         if (allocated(innerBalanceLayerMass)) deallocate(innerBalanceLayerMass)    ! deallocate if already allocated to permit size change
-        allocate(innerBalanceLayerMass(nLayers)); innerBalanceLayerMass = 0._rkind ! mean total balance of mass in layers
+        allocate(innerBalanceLayerMass(nLayers)); innerBalanceLayerMass = realMissing ! mean total balance of mass in layers, missing until a solve computes it
         sumStepSize= 0._rkind ! initialize the sum of the step sizes
 
       endif ! (do_outer loop)
@@ -1106,6 +1105,15 @@ subroutine coupled_em(&
       ! ----------------------------
       ! save input step
       dtSave = whole_step
+      numStepsSave = diag_data%var(iLookDIAG%numSteps)%dat(1)
+
+      ! a balance stays missing unless this solve has the state
+      diag_data%var(iLookDIAG%balanceCasNrg)%dat(1)    = realMissing
+      diag_data%var(iLookDIAG%balanceVegNrg)%dat(1)    = realMissing
+      diag_data%var(iLookDIAG%balanceVegMass)%dat(1)   = realMissing
+      diag_data%var(iLookDIAG%balanceAqMass)%dat(1)    = realMissing
+      diag_data%var(iLookDIAG%balanceLayerNrg)%dat(:)  = realMissing
+      diag_data%var(iLookDIAG%balanceLayerMass)%dat(:) = realMissing
 
       ! get the new solution
       call opSplittin(&
@@ -1155,6 +1163,7 @@ subroutine coupled_em(&
       if(stepFailure)then
         ! halve whole_step, for more frequent outer loop updates
         whole_step = dtSave/2._rkind
+        diag_data%var(iLookDIAG%numSteps)%dat(1) = numStepsSave ! failed attempt's steps are not counted
         ! check that the step is not tiny
         if(whole_step < minstep)then
           print*, 'ixSolution', ixSolution
@@ -1207,9 +1216,7 @@ subroutine coupled_em(&
           mLayerVolFracIce        => prog_data%var(iLookPROG%mLayerVolFracIce)%dat,           & ! volumetric fraction of ice in the layer domains (-)
           mLayerVolFracLiq        => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat,           & ! volumetric fraction of liquid water in the layer domains (-)
           mLayerVolFracWat        => prog_data%var(iLookPROG%mLayerVolFracWat)%dat,           & ! volumetric fraction of total water (-)
-          mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat,                & ! depth of each layer (m)
-          scalarGlceMelt          => flux_data%var(iLookFLUX%scalarGlceMelt)%dat(1),          & ! glacier ice melt (m s-1)
-          scalarGlacierMelt       => flux_data%var(iLookFLUX%scalarGlacierMelt)%dat(1)        & ! glacier ice melt plus snow and debris drainage (m s-1)
+          mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat                 & ! depth of each layer (m)
           ) ! associations to variables in data structures
 
           ! compute the melt in each layer, no ice expansion allowed for soil
@@ -1285,9 +1292,6 @@ subroutine coupled_em(&
                     err,cmessage)                               ! intent(out):   error control
           if(err/=0)then; message=trim(message)//trim(cmessage); return; end if ! err could be 20 or 55 here
 
-          ! add the liquid water squeezed out of glacier ice layers to the glacier melt
-          scalarGlceMelt = scalarGlceMelt - glceReduceLiq ! negative values here as representing upwards flux of water from the glacier ice layers            
-          scalarGlacierMelt = scalarGlacierMelt + glceReduceLiq          
 
           ! process the flag for too much sublimation
           if(tooMuchSublim)then
@@ -1370,58 +1374,71 @@ subroutine coupled_em(&
       do iVar=1,size(averageFlux_meta)
         flux_inner%var(iVar)%dat(:)    = flux_inner%var(iVar)%dat(:) + flux_data%var(averageFlux_meta(iVar)%ixParent)%dat(:)*dt_wght
       end do
+      if(do_outer .and. nGlce>0)then ! liquid water squeezed out of glacier ice is a rate over whole_step, negative melt is upwards
+        flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlceMelt))%dat(1)    = flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlceMelt))%dat(1)    - glceReduceLiq
+        flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlacierMelt))%dat(1) = flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlacierMelt))%dat(1) + glceReduceLiq
+      endif
       innerSoilCompress(:) = innerSoilCompress(:) + diag_data%var(iLookDIAG%mLayerCompress)%dat(:)*dt_wght
       if (nSnow>0) innerEffRainfall = innerEffRainfall + ( flux_data%var(iLookFLUX%scalarThroughfallRain)%dat(1) + flux_data%var(iLookFLUX%scalarCanopyLiqDrainage)%dat(1) )*dt_wght
 
-      ! sum the balance of energy and water per state
+      ! sum the balance of energy and water per state this solve had
       if(computeVegFlux)then
-        innerBalance(1) = innerBalance(1) + diag_data%var(iLookDIAG%balanceCasNrg)%dat(1)*dt_wght ! W m-3
-        innerBalance(2) = innerBalance(2) + diag_data%var(iLookDIAG%balanceVegNrg)%dat(1)*dt_wght ! W m-3
-        innerBalance(3) = innerBalance(3) + diag_data%var(iLookDIAG%balanceVegMass)%dat(1)*dt_wght/diag_data%var(iLookDIAG%scalarCanopyDepth)%dat(1)  ! kg m-3 s-1
-        bal_veg = .true.
+        if(diag_data%var(iLookDIAG%balanceCasNrg)%dat(1)/=realMissing)then
+          innerBalance(1) = innerBalance(1) + diag_data%var(iLookDIAG%balanceCasNrg)%dat(1)*dt_wght ! W m-3
+          bal_veg = .true.
+        endif
+        if(diag_data%var(iLookDIAG%balanceVegNrg)%dat(1)/=realMissing)then
+          innerBalance(2) = innerBalance(2) + diag_data%var(iLookDIAG%balanceVegNrg)%dat(1)*dt_wght ! W m-3
+          bal_veg = .true.
+        endif
+        if(diag_data%var(iLookDIAG%balanceVegMass)%dat(1)/=realMissing)then
+          innerBalance(3) = innerBalance(3) + diag_data%var(iLookDIAG%balanceVegMass)%dat(1)*dt_wght/diag_data%var(iLookDIAG%scalarCanopyDepth)%dat(1)  ! kg m-3 s-1
+          bal_veg = .true.
+        endif
       endif
-      innerBalance(4) = innerBalance(4) + diag_data%var(iLookDIAG%balanceAqMass)%dat(1)*dt_wght * iden_water  ! kg m-2 s-1 (no depth to aquifer)
-      innerBalanceLayerNrg(:) = innerBalanceLayerNrg(:) + diag_data%var(iLookDIAG%balanceLayerNrg)%dat(:)*dt_wght ! W m-3
-      innerBalanceLayerMass(:) = innerBalanceLayerMass(:) + diag_data%var(iLookDIAG%balanceLayerMass)%dat(:)*dt_wght * iden_water ! kg m-3 s-1
+      if(diag_data%var(iLookDIAG%balanceAqMass)%dat(1)/=realMissing)then
+        innerBalance(4) = innerBalance(4) + diag_data%var(iLookDIAG%balanceAqMass)%dat(1)*dt_wght * iden_water  ! kg m-2 s-1 (no depth to aquifer)
+        bal_aq = .true.
+      endif
+      associate(lyrNrg => diag_data%var(iLookDIAG%balanceLayerNrg)%dat, lyrMass => diag_data%var(iLookDIAG%balanceLayerMass)%dat)
+        where(lyrNrg/=realMissing)  innerBalanceLayerNrg  = merge(0._rkind, innerBalanceLayerNrg,  innerBalanceLayerNrg==realMissing)  + lyrNrg*dt_wght ! W m-3
+        where(lyrMass/=realMissing) innerBalanceLayerMass = merge(0._rkind, innerBalanceLayerMass, innerBalanceLayerMass==realMissing) + lyrMass*dt_wght * iden_water ! kg m-3 s-1
+      end associate
 
       ! save balance of energy and water per layer after inner step, since can change nLayers with outer steps
       diag_data%var(iLookDIAG%balanceLayerNrg)%dat(:) = innerBalanceLayerNrg(:)
       diag_data%var(iLookDIAG%balanceLayerMass)%dat(:) = innerBalanceLayerMass(:)
 
-      ! compute the balance of energy and water per entire snow and soil domain, in W m-3 and kg m-2 s-1 respectively
-      diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1)  = 0._rkind
-      diag_data%var(iLookDIAG%balanceLakeNrg)%dat(1)  = 0._rkind
-      diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1)  = 0._rkind
-      diag_data%var(iLookDIAG%balanceGlceNrg)%dat(1)  = 0._rkind
-      diag_data%var(iLookDIAG%balanceSnowMass)%dat(1) = 0._rkind
-      diag_data%var(iLookDIAG%balanceLakeMass)%dat(1) = 0._rkind
-      diag_data%var(iLookDIAG%balanceSoilMass)%dat(1) = 0._rkind
-      diag_data%var(iLookDIAG%balanceGlceMass)%dat(1) = 0._rkind
+      ! balance of energy and water per layer domain, depth-weighted over the layers that have the state, in W m-3 and kg m-3 s-1
+      domSum = 0._rkind; domDepth = 0._rkind
       do iLayer=1,nLayers
         select case (indx_data%var(iLookINDEX%layerType)%dat(iLayer))
-          case (iname_snow)
-            lyr_wght = prog_data%var(iLookPROG%mLayerDepth)%dat(iLayer) / sum( prog_data%var(iLookPROG%mLayerDepth)%dat(1:nSnow) )
-            diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1)  = diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1) + innerBalanceLayerNrg(iLayer)*lyr_wght
-            diag_data%var(iLookDIAG%balanceSnowMass)%dat(1) = diag_data%var(iLookDIAG%balanceSnowMass)%dat(1) + innerBalanceLayerMass(iLayer)*lyr_wght
-            bal_snow = .true.
-          case (iname_lake)
-            lyr_wght = prog_data%var(iLookPROG%mLayerDepth)%dat(iLayer) / sum( prog_data%var(iLookPROG%mLayerDepth)%dat(nSnow+1:nSnow+nLake) )
-            diag_data%var(iLookDIAG%balanceLakeNrg)%dat(1)  = diag_data%var(iLookDIAG%balanceLakeNrg)%dat(1) + innerBalanceLayerNrg(iLayer)*lyr_wght
-            diag_data%var(iLookDIAG%balanceLakeMass)%dat(1) = diag_data%var(iLookDIAG%balanceLakeMass)%dat(1) + innerBalanceLayerMass(iLayer)*lyr_wght
-            bal_lake = .true.
-          case (iname_soil)
-            lyr_wght = prog_data%var(iLookPROG%mLayerDepth)%dat(iLayer) / sum( prog_data%var(iLookPROG%mLayerDepth)%dat(nSnow+nLake+1:nSnow+nLake+nSoil) )
-            diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1)  = diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1) + innerBalanceLayerNrg(iLayer)*lyr_wght
-            diag_data%var(iLookDIAG%balanceSoilMass)%dat(1) = diag_data%var(iLookDIAG%balanceSoilMass)%dat(1) + innerBalanceLayerMass(iLayer)*lyr_wght
-            bal_soil = .true.
-          case (iname_glce)
-            lyr_wght = prog_data%var(iLookPROG%mLayerDepth)%dat(iLayer) / sum( prog_data%var(iLookPROG%mLayerDepth)%dat(nSnow+nLake+nSoil+1:nLayers) )
-            diag_data%var(iLookDIAG%balanceGlceNrg)%dat(1)  = diag_data%var(iLookDIAG%balanceGlceNrg)%dat(1) + innerBalanceLayerNrg(iLayer)*lyr_wght
-            diag_data%var(iLookDIAG%balanceGlceMass)%dat(1) = diag_data%var(iLookDIAG%balanceGlceMass)%dat(1) + innerBalanceLayerMass(iLayer)*lyr_wght
-            bal_glce = .true.
+          case (iname_snow); iDom = 1
+          case (iname_lake); iDom = 2
+          case (iname_soil); iDom = 3
+          case (iname_glce); iDom = 4
+          case default; cycle
         end select
+        if(innerBalanceLayerNrg(iLayer)/=realMissing)then
+          domSum(1,iDom)   = domSum(1,iDom) + innerBalanceLayerNrg(iLayer)*prog_data%var(iLookPROG%mLayerDepth)%dat(iLayer)
+          domDepth(1,iDom) = domDepth(1,iDom) + prog_data%var(iLookPROG%mLayerDepth)%dat(iLayer)
+        endif
+        if(innerBalanceLayerMass(iLayer)/=realMissing)then
+          domSum(2,iDom)   = domSum(2,iDom) + innerBalanceLayerMass(iLayer)*prog_data%var(iLookPROG%mLayerDepth)%dat(iLayer)
+          domDepth(2,iDom) = domDepth(2,iDom) + prog_data%var(iLookPROG%mLayerDepth)%dat(iLayer)
+        endif
       end do
-      if (model_decisions(iLookDECISIONS%groundwatr)%iDecision == bigBucket) bal_aq = .true. ! aquifer does not change existance with time steps
+      where(domDepth>0._rkind) domSum = domSum/domDepth ! a domain without the state adds 0 here, and is missing at the end of the data step
+      balNrg  = balNrg  .or. domDepth(1,:)>0._rkind
+      balMass = balMass .or. domDepth(2,:)>0._rkind
+      diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1)  = domSum(1,1)
+      diag_data%var(iLookDIAG%balanceLakeNrg)%dat(1)  = domSum(1,2)
+      diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1)  = domSum(1,3)
+      diag_data%var(iLookDIAG%balanceGlceNrg)%dat(1)  = domSum(1,4)
+      diag_data%var(iLookDIAG%balanceSnowMass)%dat(1) = domSum(2,1)
+      diag_data%var(iLookDIAG%balanceLakeMass)%dat(1) = domSum(2,2)
+      diag_data%var(iLookDIAG%balanceSoilMass)%dat(1) = domSum(2,3)
+      diag_data%var(iLookDIAG%balanceGlceMass)%dat(1) = domSum(2,4)
 
       if(do_outer)then
         deallocate(innerBalanceLayerNrg)
@@ -1644,22 +1661,15 @@ subroutine coupled_em(&
         diag_data%var(iLookDIAG%balanceVegNrg)%dat(1)   = realMissing
         diag_data%var(iLookDIAG%balanceVegMass)%dat(1)  = realMissing
       endif
-      if (.not.bal_snow)then ! will be 0, make realMissing
-        diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1)  = realMissing
-        diag_data%var(iLookDIAG%balanceSnowMass)%dat(1) = realMissing
-      endif
-      if (.not.bal_lake)then ! will be 0, make realMissing
-        diag_data%var(iLookDIAG%balanceLakeNrg)%dat(1)  = realMissing
-        diag_data%var(iLookDIAG%balanceLakeMass)%dat(1) = realMissing
-      endif
-      if (.not.bal_soil)then ! will be 0, make realMissing
-        diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1)  = realMissing
-        diag_data%var(iLookDIAG%balanceSoilMass)%dat(1) = realMissing
-      endif
-      if (.not.bal_glce)then ! will be 0, make realMissing
-        diag_data%var(iLookDIAG%balanceGlceNrg)%dat(1)  = realMissing
-        diag_data%var(iLookDIAG%balanceGlceMass)%dat(1) = realMissing
-      endif
+      ! a domain that never had the state is missing, not 0
+      if (.not.balNrg(1))  diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1)  = realMissing
+      if (.not.balNrg(2))  diag_data%var(iLookDIAG%balanceLakeNrg)%dat(1)  = realMissing
+      if (.not.balNrg(3))  diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1)  = realMissing
+      if (.not.balNrg(4))  diag_data%var(iLookDIAG%balanceGlceNrg)%dat(1)  = realMissing
+      if (.not.balMass(1)) diag_data%var(iLookDIAG%balanceSnowMass)%dat(1) = realMissing
+      if (.not.balMass(2)) diag_data%var(iLookDIAG%balanceLakeMass)%dat(1) = realMissing
+      if (.not.balMass(3)) diag_data%var(iLookDIAG%balanceSoilMass)%dat(1) = realMissing
+      if (.not.balMass(4)) diag_data%var(iLookDIAG%balanceGlceMass)%dat(1) = realMissing
       if (.not.bal_aq)then ! will be 0, make realMissing
         diag_data%var(iLookDIAG%balanceAqMass)%dat(1)   = realMissing
       endif
@@ -2100,8 +2110,8 @@ contains
   noThetaChange = indx_data%var(iLookINDEX%noThetaChange)%dat(1) ! number of layers with no change in total water content (bottom layers)
 
   ! allocate and initialize using the initial value of nLayers
-  allocate(innerBalanceLayerMass(nLayers)); innerBalanceLayerMass = 0._rkind ! mean total balance of mass in layers
-  allocate(innerBalanceLayerNrg(nLayers));  innerBalanceLayerNrg = 0._rkind ! mean total balance of energy in layers
+  allocate(innerBalanceLayerMass(nLayers)); innerBalanceLayerMass = realMissing ! mean total balance of mass in layers, missing until a solve computes it
+  allocate(innerBalanceLayerNrg(nLayers));  innerBalanceLayerNrg = realMissing ! mean total balance of energy in layers, missing until a solve computes it
   allocate(mLayerVolFracIceInit(nLayers));  mLayerVolFracIceInit = prog_data%var(iLookPROG%mLayerVolFracIce)%dat ! volume fraction of water ice
   if(nGlce>0)then ! depth of the top glacier layer at the beginning of the data step (deallocated after the glacier balance check)
     allocate(depthGlceTopLayer(nGlce-noThetaChange))
@@ -2128,6 +2138,7 @@ contains
   averageGlceSublimation= 0._rkind ! mean sublimation from the glacier ice surface
 
   diag_data%var(iLookDIAG%meanStepSize)%dat(1) = 0._rkind ! mean step size over data_step
+  diag_data%var(iLookDIAG%numSteps)%dat(1)     = 0._rkind ! accepted solver steps over data_step
 
   ! Need mean soil compression for balance checks but it is not in flux structure so handle differently 
   !  This will be a problem if nSoil changes (currently not possible)-- then might need to not keep the average

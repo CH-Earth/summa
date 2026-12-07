@@ -19,6 +19,10 @@ USE globalData,only:iname_lmpLayer   ! named variable defining the liquid matric
 
 ! metadata for information in the data structures
 USE globalData,only:indx_meta       ! metadata for the variables in the index structure
+USE globalData,only:model_decisions ! model decision structure
+USE var_lookup,only:iLookDECISIONS  ! named variables for elements of the decision structure
+USE mDecisions_module,only:closedForm ! temperature, not enthalpy, is the energy state
+USE multiconst,only:Cp_air,iden_air  ! specific heat (J kg-1 K-1) and intrinsic density (kg m-3) of air
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
@@ -127,6 +131,7 @@ subroutine popTol4ida(&
   integer(i4b)                       :: iLayer                    ! index of layer within the layer domains
   integer(i4b)                       :: ixStateSubset             ! index within the state subset
   logical(lgt),dimension(nState)     :: tolFlag                   ! flag to denote that the state is populated
+  logical(lgt)                       :: isEnthalpy                ! .true. if energy states are enthalpy
   real(rkind)                        :: absTolTempCas
   real(rkind)                        :: relTolTempCas
   real(rkind)                        :: absTolTempVeg
@@ -156,6 +161,8 @@ subroutine popTol4ida(&
     mLayerVolFracLiq    => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat          ,& ! intent(in) : [dp(:)]  volumetric fraction of liquid water (-)
     mLayerMatricHead    => prog_data%var(iLookPROG%mLayerMatricHead)%dat          ,& ! intent(in) : [dp(:)]  matric head (m)
     mLayerMatricHeadLiq => diag_data%var(iLookDIAG%mLayerMatricHeadLiq)%dat       ,& ! intent(in) : [dp(:)]  matric potential of liquid water (m)
+    mLayerVolHtCapBulk  => diag_data%var(iLookDIAG%mLayerVolHtCapBulk)%dat        ,& ! intent(in) : [dp(:)]  volumetric heat capacity of each layer (J m-3 K-1)
+    scalarBulkVolHeatCapVeg => diag_data%var(iLookDIAG%scalarBulkVolHeatCapVeg)%dat(1),& ! intent(in) : [dp]   volumetric heat capacity of the vegetation (J m-3 K-1)
     ! model state variables for the aquifer
     scalarAquiferStorage=> prog_data%var(iLookPROG%scalarAquiferStorage)%dat(1)   ,& ! intent(in) : [dp]     storage of water in the aquifer (m)
     ! indices defining specific model states
@@ -201,20 +208,22 @@ subroutine popTol4ida(&
 
     ! initialize flags
     tolFlag(:) = .false.
+    isEnthalpy = (model_decisions(iLookDECISIONS%nrgConserv)%iDecision/=closedForm)
 
     ! NOTE: currently vector length=1, and use "do concurrent" to generalize to a multi-layer canopy
     do iState=1,size(ixCasNrg)
       if(ixCasNrg(iState)==integerMissing) cycle
-      absTol( ixCasNrg(iState) )  = absTolTempCas            ! transfer canopy air temperature to the state vector
-      relTol( ixCasNrg(iState) )  = relTolTempCas
+      call nrgTol(absTolTempCas, relTolTempCas, scalarCanairTemp, Cp_air*iden_air, &
+                  absTol(ixCasNrg(iState)), relTol(ixCasNrg(iState)))
       tolFlag( ixCasNrg(iState) ) = .true.                 ! flag to denote that tolerances are populated
     end do
 
     ! NOTE: currently vector length=1, and use "do concurrent" to generalize to a multi-layer canopy
     do iState=1,size(ixVegNrg)
       if(ixVegNrg(iState)==integerMissing) cycle
-      absTol( ixVegNrg(iState) )  = absTolTempVeg      ! transfer vegetation temperature to the state vector
-      relTol( ixVegNrg(iState) )  = relTolTempVeg     ! transfer vegetation temperature to the state vector
+      call nrgTol(absTolTempVeg, relTolTempVeg, scalarCanopyTemp, &
+                  merge(scalarBulkVolHeatCapVeg, 1.e4_rkind, scalarBulkVolHeatCapVeg>0._rkind), &
+                  absTol(ixVegNrg(iState)), relTol(ixVegNrg(iState)))
       tolFlag( ixVegNrg(iState) ) = .true.                 ! flag to denote that tolerances are populated
     end do
 
@@ -234,8 +243,9 @@ subroutine popTol4ida(&
       do iLayer=1,nLayers   ! (loop through non-missing energy state variables in the layer domains)
         if(ixSnLaSoGlNrg(iLayer)==integerMissing) cycle
         ixStateSubset            = ixSnLaSoGlNrg(iLayer)  ! index within the state vector
-        absTol(ixStateSubset)  = absTolTempSoilSnow    ! transfer temperature from a layer to the state vector
-        relTol(ixStateSubset)  = relTolTempSoilSnow
+        call nrgTol(absTolTempSoilSnow, relTolTempSoilSnow, mLayerTemp(iLayer), &
+                    merge(mLayerVolHtCapBulk(iLayer), 2.e6_rkind, mLayerVolHtCapBulk(iLayer)>0._rkind), &
+                    absTol(ixStateSubset), relTol(ixStateSubset))
         tolFlag(ixStateSubset) = .true.                 ! flag to denote that tolerances are populated
       end do  ! looping through non-missing energy state variables in the layer domains
     endif
@@ -273,6 +283,22 @@ subroutine popTol4ida(&
     endif
 
   end associate fixedLength      ! end association to variables in the data structure where vector length does not change
+contains
+
+  ! energy tolerance from dimensionless tolerances: the absolute one is scaled by tempScale (K), and an enthalpy,
+  ! whose zero is arbitrary, gets the temperature tolerance times its sensible heat capacity
+  subroutine nrgTol(absTolDim, relTolDim, temp, volHtCap, absTolOut, relTolOut)
+    real(rkind),intent(in)  :: absTolDim, relTolDim ! absolute and relative tolerances (-)
+    real(rkind),intent(in)  :: temp, volHtCap       ! temperature (K) and volumetric heat capacity (J m-3 K-1)
+    real(rkind),intent(out) :: absTolOut, relTolOut
+    real(rkind),parameter   :: tempScale=1.e2_rkind ! order of magnitude of a temperature state (K)
+    if (isEnthalpy) then
+      absTolOut = (absTolDim*tempScale + relTolDim*temp)*volHtCap; relTolOut = 0._rkind
+    else
+      absTolOut = absTolDim*tempScale; relTolOut = relTolDim
+    end if
+  end subroutine nrgTol
+
 end subroutine popTol4ida
 
 
