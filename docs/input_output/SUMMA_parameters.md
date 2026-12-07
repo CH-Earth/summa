@@ -170,10 +170,10 @@ These are the spatially constant, HRU-level parameters set in the [local paramet
 | `absConvTol_energy` | BE absolute convergence tolerance for energy homegrown | J m-3 |
 | `relConvTol_aquifr` | BE relative convergence tolerance for aquifer storage homegrown | - |
 | `absConvTol_aquifr` | BE absolute convergence tolerance for aquifer storage homegrown | m |
-| `relTolTempCas` | IDA relative error tolerance for canopy temperature state variable | - |
-| `absTolTempCas` | IDA absolute error tolerance for canopy temperature state variable | - |
-| `relTolTempVeg` | IDA relative error tolerance for vegitation temp state var | - |
-| `absTolTempVeg` | IDA absolute error tolerance for vegitation temp state var | - |
+| `relTolTempCas` | IDA relative error tolerance for canopy air space energy; with an enthalpy state, times the temperature and added to `absTolTempCas` | - |
+| `absTolTempCas` | IDA absolute error tolerance for canopy air space energy; with an enthalpy state, the tolerance is this times the air heat capacity | K |
+| `relTolTempVeg` | IDA relative error tolerance for vegetation energy; with an enthalpy state, times the temperature and added to `absTolTempVeg` | - |
+| `absTolTempVeg` | IDA absolute error tolerance for vegetation energy; with an enthalpy state, the tolerance is this times the vegetation heat capacity | K |
 | `relTolWatVeg` | IDA relative error tolerance for vegitation hydrology | - |
 | `absTolWatVeg` | IDA absolute error tolerance for vegitation hydrology | - |
 | `relTolTempSoilSnow` | IDA relative error tolerance for layers energy; with an enthalpy state, times the layer temperature and added to `absTolTempSoilSnow` | - |
