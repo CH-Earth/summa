@@ -136,10 +136,11 @@ subroutine run_oneHRU(&
   ! save original forcings
   forcData0 = forcData 
 
+  ! initialize error control
+  err=0; message=''
+
   ! loop over each domain
   do i = 1, ndom
-    ! initialize error control
-    err=0; write(message, '(A21,I0,A10,I0,A13,I0,A2)' ) 'run_oneHRU (hru_nc = ',hru_nc,', hruId = ',hruId,', dom_type = ',domInfo(i)%dom_type,')/'
 
     is_glac = .false. ! reset the flag for the next domain
     forcData = forcData0 ! reset the forcings for the next domain
@@ -169,7 +170,7 @@ subroutine run_oneHRU(&
         if (domInfo(i)%dom_type == glacCln1 .or. domInfo(i)%dom_type == glacCln2 .or. domInfo(i)%dom_type == glacDbr)&
             is_glac = .true.
       else
-        err=20; message=trim(message)//'domain type not recognized';return
+        err=20; call setHruErrorMessage('domain type not recognized'); return
       endif
 
       ! ----- hru forcing ----------------------------------------------------------------------------------------------------
@@ -186,7 +187,7 @@ subroutine run_oneHRU(&
                       fluxData%dom(i),      & ! intent(inout): data structure of model fluxes
                       tmZoneOffsetFracDay,  & ! intent(inout): time zone offset in fractional days
                       err,cmessage)           ! intent(out):   error control
-      if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
+      if(err/=0)then; err=20; call setHruErrorMessage(cmessage); return; endif
       ! ----- run the model --------------------------------------------------------------------------------------------------
 
       ! run the model for a single HRU
@@ -215,7 +216,7 @@ subroutine run_oneHRU(&
 
       ! enable possibilities to treat numerical solver failures as recoverable
       if(err/=0)then
-        message=trim(message)//trim(cmessage)
+        call setHruErrorMessage(cmessage)
         err = solver_error; return
       endif
 
@@ -230,6 +231,20 @@ subroutine run_oneHRU(&
     domInfo(i)%nSoil   = indxData%dom(i)%var(iLookINDEX%nSoil)%dat(1)    ! number of soil layers
     domInfo(i)%nGlce   = indxData%dom(i)%var(iLookINDEX%nGlce)%dat(1)    ! number of glacier ice layers
   end do
+
+contains
+
+  ! ************************************************************************************
+  ! internal subroutine setHruErrorMessage: add the current HRU and domain context to an error
+  ! ************************************************************************************
+  subroutine setHruErrorMessage(detail)
+    character(*), intent(in) :: detail  ! error reported at the point of failure
+
+    write(message,'(A21,I0,A10,I0,A13,I0,A2)') &
+      'run_oneHRU (hru_nc = ', hru_nc, ', hruId = ', hruId, &
+      ', dom_type = ', domInfo(i)%dom_type, ')/'
+    message=trim(message)//trim(detail)
+  end subroutine setHruErrorMessage
 
 end subroutine run_oneHRU
 
