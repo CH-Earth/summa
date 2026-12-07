@@ -1212,9 +1212,7 @@ subroutine coupled_em(&
           mLayerVolFracIce        => prog_data%var(iLookPROG%mLayerVolFracIce)%dat,           & ! volumetric fraction of ice in the layer domains (-)
           mLayerVolFracLiq        => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat,           & ! volumetric fraction of liquid water in the layer domains (-)
           mLayerVolFracWat        => prog_data%var(iLookPROG%mLayerVolFracWat)%dat,           & ! volumetric fraction of total water (-)
-          mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat,                & ! depth of each layer (m)
-          scalarGlceMelt          => flux_data%var(iLookFLUX%scalarGlceMelt)%dat(1),          & ! glacier ice melt (m s-1)
-          scalarGlacierMelt       => flux_data%var(iLookFLUX%scalarGlacierMelt)%dat(1)        & ! glacier ice melt plus snow and debris drainage (m s-1)
+          mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat                 & ! depth of each layer (m)
           ) ! associations to variables in data structures
 
           ! compute the melt in each layer, no ice expansion allowed for soil
@@ -1290,9 +1288,6 @@ subroutine coupled_em(&
                     err,cmessage)                               ! intent(out):   error control
           if(err/=0)then; message=trim(message)//trim(cmessage); return; end if ! err could be 20 or 55 here
 
-          ! add the liquid water squeezed out of glacier ice layers to the glacier melt
-          scalarGlceMelt = scalarGlceMelt - glceReduceLiq ! negative values here as representing upwards flux of water from the glacier ice layers            
-          scalarGlacierMelt = scalarGlacierMelt + glceReduceLiq          
 
           ! process the flag for too much sublimation
           if(tooMuchSublim)then
@@ -1375,6 +1370,10 @@ subroutine coupled_em(&
       do iVar=1,size(averageFlux_meta)
         flux_inner%var(iVar)%dat(:)    = flux_inner%var(iVar)%dat(:) + flux_data%var(averageFlux_meta(iVar)%ixParent)%dat(:)*dt_wght
       end do
+      if(do_outer .and. nGlce>0)then ! liquid water squeezed out of glacier ice is a rate over whole_step, negative melt is upwards
+        flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlceMelt))%dat(1)    = flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlceMelt))%dat(1)    - glceReduceLiq
+        flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlacierMelt))%dat(1) = flux_inner%var(childFLUX_MEAN(iLookFLUX%scalarGlacierMelt))%dat(1) + glceReduceLiq
+      endif
       innerSoilCompress(:) = innerSoilCompress(:) + diag_data%var(iLookDIAG%mLayerCompress)%dat(:)*dt_wght
       if (nSnow>0) innerEffRainfall = innerEffRainfall + ( flux_data%var(iLookFLUX%scalarThroughfallRain)%dat(1) + flux_data%var(iLookFLUX%scalarCanopyLiqDrainage)%dat(1) )*dt_wght
 
