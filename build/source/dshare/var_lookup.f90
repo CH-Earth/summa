@@ -364,7 +364,7 @@ MODULE var_lookup
   integer(i4b)    :: tempLapseRate         = integerMissing    ! air temperature decrease per metre above the HRU elevation (K m-1)
   ! glacier firn compaction
   integer(i4b)    :: firnViscosity         = integerMissing    ! viscosity of glacier firn under its overburden, scaled by the remaining pore space (Pa s)
-  integer(i4b)    :: precipMultip          = integerMissing    ! precipitation multiplier, rain and snow (-)
+  integer(i4b)    :: liquidPrecipMultip    = integerMissing    ! rainfall multiplier (-)
  endtype iLook_param
 
  ! ***********************************************************************************************************

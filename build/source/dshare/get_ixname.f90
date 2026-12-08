@@ -249,7 +249,7 @@ contains
   case('tempCritRain'             ); get_ixParam = iLookPARAM%tempCritRain           ! critical temperature where precipitation is rain (K)
   case('tempRangeTimestep'        ); get_ixParam = iLookPARAM%tempRangeTimestep      ! temperature range over the time step (K)
   case('frozenPrecipMultip'       ); get_ixParam = iLookPARAM%frozenPrecipMultip     ! frozen precipitation multiplier (-)
-  case('precipMultip'             ); get_ixParam = iLookPARAM%precipMultip           ! precipitation multiplier, rain and snow (-)
+  case('liquidPrecipMultip'       ); get_ixParam = iLookPARAM%liquidPrecipMultip     ! rainfall multiplier (-)
   case('precipElevGrad'           ); get_ixParam = iLookPARAM%precipElevGrad         ! fractional change in precipitation per metre above the HRU elevation (m-1)
   ! freezing curve for snow
   case('snowfrz_scale'            ); get_ixParam = iLookPARAM%snowfrz_scale          ! scaling parameter for the freezing curve for snow (K-1)

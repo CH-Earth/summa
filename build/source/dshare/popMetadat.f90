@@ -130,7 +130,7 @@ subroutine popMetadat(err,message)
   mpar_meta(iLookPARAM%tempCritRain)                   = var_info('tempCritRain'                   , 'critical temperature where precipitation is rain'                 , 'K'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   mpar_meta(iLookPARAM%tempRangeTimestep)              = var_info('tempRangeTimestep'              , 'temperature range over the time step'                             , 'K'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   mpar_meta(iLookPARAM%frozenPrecipMultip)             = var_info('frozenPrecipMultip'             , 'frozen precipitation multiplier'                                  , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
-  mpar_meta(iLookPARAM%precipMultip)                   = var_info('precipMultip'                   , 'precipitation multiplier, rain and snow'                          , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
+  mpar_meta(iLookPARAM%liquidPrecipMultip)             = var_info('liquidPrecipMultip'             , 'rainfall multiplier'                                              , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   mpar_meta(iLookPARAM%precipElevGrad)                 = var_info('precipElevGrad'                 , 'fractional change in precipitation per metre above the HRU'       , 'm-1'             , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! snow properties
   mpar_meta(iLookPARAM%snowfrz_scale)                  = var_info('snowfrz_scale'                  , 'scaling parameter for the freezing curve for snow'                , 'K-1'             , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
