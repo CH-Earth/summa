@@ -102,6 +102,23 @@ of 89 then one of 11, with 78 workers idle. Each round also lasts as long as its
 slowest trial. Choose `population_size` as a multiple of the workers (ranks - 1),
 e.g. 89 or 178 on 90 ranks; the calibration prints a warning when it is not.
 
+### Reading the generation lines
+
+Each generation prints one line to the log:
+
+```text
+NSGA-II generation 120 of 200: 31 non-dominated, 0 improve on the last front (stalled 14); best discharge kge = 0.8123; best grace_tws rmse = 38.2
+```
+
+An offspring *improves on the last front* when it dominates a member of the
+previous generation's front by more than 0.1% of that target's range over the
+front; offspring that only fill gaps in the front do not count. The stall count is
+how many generations in a row none has. A long stall with unchanged best values
+means the front has stopped moving: a smaller `n_samples` would have found the
+same front, and a job stopped by its time limit after a long stall needs no
+resume. Fronts can move again after a stall, so treat a few stalled generations as
+noise and tens of them as convergence.
+
 The default population size is 100. The defaults for crossover probability,
 crossover distribution index, and mutation distribution index are 0.9, 20, and
 20. An omitted mutation probability is derived as one divided by the number of

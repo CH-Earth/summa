@@ -584,7 +584,7 @@ contains
   ! **************************************************************************************************
   subroutine run_nsga2(config,instance_parallel,param_spec,search,param_name,ncid_calib, &
                        nSamples,ledger,search_state,sample_best,selected_ids,is_feasible,context,err,message)
-    USE nsga2,                     only: nondominated_sort,nondominated_set
+    USE nsga2,                     only: nondominated_sort,nondominated_set,count_improving
     USE nsga2,                     only: crowding_distance,select_survivors,make_offspring
     USE summa_simulation,          only: oriented_objectives
     USE calibration_output_module, only: write_generation_output,write_pareto_front
@@ -614,6 +614,10 @@ contains
     logical(lgt) :: front(nSamples)              ! Pareto membership
     integer(i4b) :: nPop,nGen,iGen,first,last,i
     integer(i4b) :: nWorker                      ! evaluation workers in the pool
+    integer(i4b) :: nImprove                     ! offspring that improve on the last front
+    integer(i4b) :: nStall                       ! generations in a row with none that do
+    integer(i4b), allocatable :: oldFront(:)     ! sample indices of the last front
+    real(rkind), parameter :: improve_tol=1.e-3_rkind ! gain that counts, relative to the front's range
     integer(i4b) :: nDone                        ! generations read from an earlier search
     character(len=1024) :: resume_file           ! calibration file of an earlier search, if any
     real(rkind),  allocatable :: r_value(:,:),r_objective(:,:),r_distance(:,:)
@@ -647,6 +651,7 @@ contains
     ! continue an earlier search: its trials are copied into this run's file, and breeding starts from
     ! the population it kept after its last completed generation
     nDone=0
+    nStall=0
     if(len_trim(resume_file)>0)then
       call read_nsga2_resume(trim(resume_file),search%param_names,nPop,size(ledger%objective,1),   &
                              r_value,r_objective,r_failed,r_start,r_end,r_worker,r_member,r_rank,r_distance, &
@@ -717,6 +722,13 @@ contains
         endif
       enddo
 
+      ! offspring that push the last front outward, not just fill its gaps
+      if(iGen > 1)then
+        oldFront=pack(member,rank==1)
+        nImprove=count_improving(f(:,oldFront),f(:,pack([(i,i=first,last)],.not.ledger%failed(first:last))),improve_tol)
+        nStall=merge(nStall+1,0,nImprove==0)
+      endif
+
       ! select the population the next generation breeds from
       if(iGen == 1)then
         member=[(i,i=first,last)]
@@ -730,7 +742,11 @@ contains
 
       call write_generation_output(ncid_calib,iGen,first,last,member,rank,distance,err,cmessage)
       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
-      call report_generation(config,iGen,nGen,ledger%objective(:,member),rank)
+      if(iGen == 1)then
+        call report_generation(config,iGen,nGen,ledger%objective(:,member),rank)
+      else
+        call report_generation(config,iGen,nGen,ledger%objective(:,member),rank,nImprove,nStall)
+      endif
     enddo
 
     front=nondominated_set(f) .and. (.not.ledger%failed)
@@ -745,21 +761,28 @@ contains
   end subroutine run_nsga2
 
   ! **************************************************************************************************
-  ! One line per generation: the size of the non-dominated front and each target's best in it.
+  ! One line per generation: the size of the non-dominated front, how many offspring improved on the
+  ! last front and for how many generations none has, and each target's best in the front.
   ! **************************************************************************************************
-  subroutine report_generation(config,iGen,nGen,objective,rank)
+  subroutine report_generation(config,iGen,nGen,objective,rank,nImprove,nStall)
     USE metrics, only: metric_is_maximized
     implicit none
     type(config_info), intent(in) :: config
     integer(i4b),      intent(in) :: iGen,nGen
     real(rkind),       intent(in) :: objective(:,:)  ! population objectives (nTarget,nPop)
     integer(i4b),      intent(in) :: rank(:)
+    integer(i4b), optional, intent(in) :: nImprove  ! offspring that improve on the last front
+    integer(i4b), optional, intent(in) :: nStall    ! generations in a row with none that do
     character(len=1024) :: line
-    character(len=32)   :: val
+    character(len=64)   :: val
     real(rkind)  :: best
     integer(i4b) :: iTarget
 
     write(line,'(A,I0,A,I0,A,I0,A)') 'NSGA-II generation ',iGen,' of ',nGen,': ',count(rank==1),' non-dominated'
+    if(present(nImprove) .and. present(nStall))then
+      write(val,'(I0,A,I0,A)') nImprove,' improve on the last front (stalled ',nStall,')'
+      line=trim(line)//', '//trim(val)
+    endif
     do iTarget=1,min(size(objective,1),size(config%calib%targets))
       if(metric_is_maximized(config%calib%targets(iTarget)%metric))then
         best=maxval(objective(iTarget,:),mask=rank==1)
