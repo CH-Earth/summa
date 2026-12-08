@@ -124,7 +124,7 @@ contains
   ! run time variables
   computeVegFlux       => summa1_struc%computeVegFlux      , & ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
   dt_init              => summa1_struc%dt_init             , & ! used to initialize the length of the sub-step for each HRU
-  nGRU_local           => summa1_struc%nGRU_local                  & ! number of grouped response units
+  nGRU_local           => summa1_struc%nGRU_local            & ! number of grouped response units
  ) ! assignment to variables in the data structures
  ! ---------------------------------------------------------------------------------------
  ! initialize error control
@@ -253,7 +253,7 @@ contains
   ! run time variables
   computeVegFlux       => summa1_struc%computeVegFlux      , & ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
   dt_init              => summa1_struc%dt_init             , & ! used to initialize the length of the sub-step for each HRU and DOM
-  nGRU_local           => summa1_struc%nGRU_local                  & ! number of grouped response units
+  nGRU_local           => summa1_struc%nGRU_local            & ! number of grouped response units
  ) ! assignment to variables in the data structures
 
  !$omp do schedule(dynamic, 1)
