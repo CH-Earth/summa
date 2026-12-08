@@ -142,6 +142,7 @@ AFTER tag of v4.0.0-exp-Sundials
      Decision veg_traits=CM_QJRMS1988 has quite a few changes, veg_traits=Raupach_BLM1994 or veg_traits=vegTypeTable have fewer changes.
      Changes are expected to only affect basins with snow.
  26) Tolerances for ida now depend on nrgConserv choice so that if they are not set they will be our recommended values (relTol at 1e-5, absTol 1e-5* order of state variable), commit dd8a658d Jun 26, 2025
+      Changed to dimensionless like the water ones (default 1e-5), times 100 K and, under an enthalpy form, the heat capacity, commit c9c51802 Dec 8, 2026
  27) Checking for datastep and hruId in forcing files so won't just not run, will send an error if these are missing, commit 637d84b8 Jun 26, 2025
  28) Victoria and Kyle OpenWQ work
 -29) Change in aStability call for stability correction for resistance from canopy air space to air above the canopy, fixing comments and code around Richardson number calculation, commit 09325731 Jul 23, 2025
@@ -356,6 +357,3 @@ AFTER tag of v4.0.0-exp-Sundials
  104) Rain and snow times precipMultip (default 1), snow then times frozenPrecipMultip, commit 9b8072f5 Dec 3, 2026
  105) IDA tolerance on every energy state (canopy air, vegetation, layers) is its temperature tolerance times its heat capacity under an enthalpy form, commit bbd757f6 Dec 4, 2026 and 52c2051c Dec 7, 2026
 -106) A buried canopy takes the air temperature, so it re-emerges at the current air temperature, not the one it was buried with, commits fe23f971 and a3516ba0 Dec 7, 2026
- 107) IDA starts the trial matric head from the stored head, as BE does, commit b01d5a97 Dec 7, 2026
- 108) Balance diagnostics of a state a solve does not have are realMissing, not a stale value re-added each substep, commit 65262df2 Dec 8, 2026
- 109) IDA energy tolerances are dimensionless like the water ones (default 1e-5), times 100 K and, under an enthalpy form, the heat capacity, commit c9c51802 Dec 8, 2026
