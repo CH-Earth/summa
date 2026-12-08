@@ -178,7 +178,7 @@ heightCanopyTop     = {}
 heightCanopyBottom  = {}
 windReductionParam  = {}
 vGn_n               = {}
-routingGammaScale   = {}
+routingGammaScale   = { transformation = "log" }
 routingGammaShape   = {}
 
 
