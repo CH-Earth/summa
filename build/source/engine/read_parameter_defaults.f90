@@ -220,7 +220,7 @@ contains
     parFallback(iLookPARAM%idaMaxOrder)%default_val = 5
   end if
   if (parFallback(iLookPARAM%idaMaxInternalSteps)%default_val < 0.99_rkind*realMissing) then
-    parFallback(iLookPARAM%idaMaxInternalSteps)%default_val = 2500 ! steps in one solve; the worst test-case solve takes about 2200
+    parFallback(iLookPARAM%idaMaxInternalSteps)%default_val = 5000 ! steps in one solve; the worst test-case solve takes about 4400 at 1e-7 tolerances
   end if
   if (parFallback(iLookPARAM%idaInitStepSize)%default_val < 0.99_rkind*realMissing) then
     parFallback(iLookPARAM%idaInitStepSize)%default_val = 0
