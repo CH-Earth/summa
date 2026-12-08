@@ -184,9 +184,9 @@ These are the spatially constant, HRU-level parameters set in the [local paramet
 | `absTolMatric` | IDA absolute error tolerance for matric head | - |
 | `relTolAquifr` | IDA relative error tolerance for aquifer hydrology | - |
 | `absTolAquifr` | IDA absolute error tolerance for aquifer hydrology | - |
-| `idaMaxInternalSteps` | maximum number of internal steps for IDA before tout | - |
+| `idaMaxInternalSteps` | maximum number of IDA steps in one solve of the data window or substep; more fails the solve with IDA_TOO_MUCH_WORK | - |
 | `idaInitStepSize` | initial step size for IDA | - |
-| `idaMinStepSize` | minimum step size for IDA | - |
+| `idaMinStepSize` | minimum step size for IDA (s); a solve that fails at it reports IDA_MIN_STEP | s |
 | `idaMaxStepSize` | maximum step size for IDA | - |
 | `idaMaxErrTestFail` | maximum number of error test failures for IDA | - |
 | `idaMaxOrder` | maximum order for IDA | - |

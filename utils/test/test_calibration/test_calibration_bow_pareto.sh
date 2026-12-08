@@ -166,7 +166,7 @@ heightCanopyTop     = {}
 heightCanopyBottom  = {}
 windReductionParam  = {}
 vGn_n               = {}
-routingGammaScale   = {}
+routingGammaScale   = { transformation = "log" }
 routingGammaShape   = {}
 
 [calibration.spatial_multipliers]

@@ -534,6 +534,10 @@ subroutine summaSolv4ida(&
         idaSucceeds = .false.
         if (eqns_data%err/=0)then; message=trim(message)//trim(eqns_data%message); return; endif ! fail from summa problem
         call getErrMessage(retvalr,cmessage) ! fail from solver problem
+        if((retvalr==IDA_ERR_FAIL .or. retvalr==IDA_CONV_FAIL) .and. mpar_data%var(iLookPARAM%idaMinStepSize)%dat(1)>0._rkind)then
+          retval = FIDAGetCurrentStep(ida_mem, dt_last)
+          if(abs(dt_last(1)) <= mpar_data%var(iLookPARAM%idaMinStepSize)%dat(1)*(1._rkind+1.e-6_rkind)) cmessage=trim(cmessage)//' at IDA_MIN_STEP (idaMinStepSize)'
+        endif
         message=trim(message)//trim(cmessage)
         !if(retvalr==-1) err = -20 ! max iterations failure, exit and reduce the data window time in varSubstep
         exit
@@ -565,6 +569,9 @@ subroutine summaSolv4ida(&
       retval = FIDAGetLastStep(ida_mem, dt_last)
       dt_diff = tret(1) - tretPrev
       nSteps = nSteps + 1 ! number of time steps taken in solver
+      if(nSteps >= nint(mpar_data%var(iLookPARAM%idaMaxInternalSteps)%dat(1)))then ! IDA restarts its own count every one-step call
+        idaSucceeds = .false.; message=trim(message)//'IDA_TOO_MUCH_WORK (idaMaxInternalSteps in one solve)'; exit
+      endif
 
       ! possible that vegetation water may go a bit negative because of discontinous canopy wetting derivatives, so check and correct
       !  note, this only seems to be an issue for early steps if start in a dry cold state and temperature is the energy state variable (nrgConserv decision is closedForm)
