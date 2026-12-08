@@ -106,7 +106,7 @@ AFTER tag of v4.0.0-exp-Sundials
 -11) Default is now to calculate heat capacity every increment and also the Cm term, since major energy violations are found without this (updateCp_closedForm and needCm_closedForm are .true. in eval8summa*)
  12) Added parameters for model control IDA, default values are fine
       idaMaxOrder               |          5.0 |          1.0 |          5.0
-      idaMaxInternalSteps       |     999999.0 |        500.0 |     999999.0
+      idaMaxInternalSteps       |       2500.0 |        500.0 |     999999.0 (steps in one solve, more fails it)
       idaInitStepSize           |          0.0 |          0.0 |       3600.0
       idaMinStepSize            |          0.0 |       1.0d-8 |       1.0d-8
       idaMaxStepSize            |          0.0 |         0.0  |       3600.0 (if 0 treated as infinity)
@@ -357,3 +357,4 @@ AFTER tag of v4.0.0-exp-Sundials
  104) Rain and snow times precipMultip (default 1), snow then times frozenPrecipMultip, commit 9b8072f5 Dec 3, 2026
  105) IDA tolerance on every energy state (canopy air, vegetation, layers) is its temperature tolerance times its heat capacity under an enthalpy form, commit bbd757f6 Dec 4, 2026 and 52c2051c Dec 7, 2026
 -106) A buried canopy takes the air temperature, so it re-emerges at the current air temperature, not the one it was buried with, commits fe23f971 and a3516ba0 Dec 7, 2026
+ 107) IDA fails a solve after idaMaxInternalSteps steps (default 2500, was never reached), and a failure at idaMinStepSize says IDA_MIN_STEP, commits f84d3b63 and 545d5491 Dec 8, 2026
