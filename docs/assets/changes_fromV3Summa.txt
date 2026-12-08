@@ -299,6 +299,7 @@ AFTER tag of v4.0.0-exp-Sundials
      calibration.nsga2.resume continues an NSGA-II search in a new job, and the calibration file is synced after every trial, commit 8f1f16b8 Nov 30, 2026
      calibration.resume continues a DDS search too, from the earlier file's finished trials, commit 8c25e952 Nov 30, 2026
      NSGA-II warns when population_size is not a multiple of the workers (ranks - 1), commit 3869ea93 Dec 8, 2026
+     NSGA-II generation lines count offspring that improve on the last front, and the generations in a row none has, commit cf9fc343 Dec 8, 2026
  68) Stream temperature on the coupled river network (stream HRUs, lake layers), multi-calib commits d632b36a to de2ae997 Sep 21, 2026, not in this branch
  69) Allow baseflow to have a temperature, various commits Sept 24-26 2026
       1) Geothermal heat flux as a lower boundary condition for thermodynamics-- New bcLowrTdyn option presFlux prescribes lowerBoundNrgFlux (W m-2, default 0.06) into the base of a soil column.
