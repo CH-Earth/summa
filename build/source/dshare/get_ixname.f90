@@ -478,7 +478,6 @@ contains
  ! get the index of the named variables
  select case(trim(varName))
   ! variables for time stepping
-  case('dt_init'                        ); get_ixProg = iLookPROG%dt_init                          ! length of initial time step at start of next data interval (s)
   ! state variables for vegetation
   case('scalarCanopyIce'                ); get_ixProg = iLookPROG%scalarCanopyIce                  ! mass of ice on the vegetation canopy (kg m-2)
   case('scalarCanopyLiq'                ); get_ixProg = iLookPROG%scalarCanopyLiq                  ! mass of liquid water on the vegetation canopy (kg m-2)
@@ -490,7 +489,6 @@ contains
   case('scalarSnowAlbedo'               ); get_ixProg = iLookPROG%scalarSnowAlbedo                 ! snow albedo for the entire spectral band (-)
   case('scalarSnowDepth'                ); get_ixProg = iLookPROG%scalarSnowDepth                  ! total snow depth (m)
   case('scalarSWE'                      ); get_ixProg = iLookPROG%scalarSWE                        ! snow water equivalent (kg m-2)
-  case('scalarSfcMeltPond'              ); get_ixProg = iLookPROG%scalarSfcMeltPond                ! ponded water caused by melt of the "snow without a layer" (kg m-2)
   ! state variables for glacier
   case('glacMass4AreaChange'            ); get_ixProg = iLookPROG%glacMass4AreaChange              ! since updateJulDay glacier layers together mass change (kg m-2)
   case('scalarGlceWE'                   ); get_ixProg = iLookPROG%scalarGlceWE                     ! glacier ice (not snow) water equivalent change over simulation (kg m-2)
@@ -670,6 +668,7 @@ contains
   case('scalarFrostTableDepth'          ); get_ixDiag = iLookDIAG%scalarFrostTableDepth            ! depth to the top of the shallowest frozen soil layer (m)
   case('scalarActiveLayerDepth'         ); get_ixDiag = iLookDIAG%scalarActiveLayerDepth           ! thickness of the soil above the perennially frozen ground below it (m)
   ! get to here if cannot find the variable
+  case('scalarSfcMeltPond'              ); get_ixDiag = iLookDIAG%scalarSfcMeltPond                ! ponded water caused by melt of the "snow without a layer" (kg m-2)
   case default
    get_ixDiag = integerMissing
  end select

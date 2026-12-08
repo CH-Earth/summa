@@ -904,7 +904,6 @@ contains
 
  ! define prognostic variables
  do iVar = 1,nProgVars
-  if(prog_meta(iVar)%varName=='scalarSfcMeltPond' .or. prog_meta(iVar)%varName=='dt_init') cycle ! recomputed before use
   ! define variable
   select case(prog_meta(iVar)%varType)
    case(iLookVarType%scalarv);                      err = nf90_def_var(ncid,trim(prog_meta(iVar)%varName),nf90_double,(/domDimID,hruDimID,  scalDimID /),ncVarID(iVar))
@@ -970,7 +969,6 @@ contains
 
       ! escape if this variable is not used
       if (prog_meta(iVar)%varType==iLookVarType%unknown) cycle
-      if (prog_meta(iVar)%varName=='scalarSfcMeltPond' .or. prog_meta(iVar)%varName=='dt_init') cycle
 
       ! actual number of layers
       nSnow = gru_struc(iGRU)%hruInfo(iHRU)%domInfo(iDOM)%nSnow

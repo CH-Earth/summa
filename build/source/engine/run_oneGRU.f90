@@ -109,7 +109,6 @@ contains
 subroutine run_oneGRU(&
                       ! model control
                       gruInfo,            & ! intent(inout): HRU information for given GRU (# HRUs, #layers)
-                      dt_init,            & ! intent(inout): used to initialize the length of the sub-step for each HRU
                       ixComputeVegFlux,   & ! intent(inout): flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
                       ! data structures (input)
                       timeVec,            & ! intent(in):    model time data
@@ -147,7 +146,6 @@ subroutine run_oneGRU(&
   implicit none
   ! model control
   type(gru2hru_map)       , intent(inout) :: gruInfo              ! HRU information for given GRU (# HRUs, #layers)
-  type(hru_dom_d)         , intent(inout) :: dt_init              ! used to initialize the length of the sub-step for each domain
   type(hru_i)             , intent(inout) :: ixComputeVegFlux     ! flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
   ! data structures (input)
   type(var_i)             , intent(in)    :: timeVec              ! x%var(:)                               -- model time data
@@ -400,7 +398,6 @@ subroutine run_oneGRU(&
                    ! model control
                    gruInfo%hruInfo(iHRU)%hru_nc,   & ! intent(in):    hru count Id
                    gruInfo%hruInfo(iHRU)%hru_id,   & ! intent(in):    hruId
-                   dt_init%hru(iHRU),              & ! intent(inout): initial time step
                    computeVegFluxFlag,             & ! intent(inout): flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
                    gruInfo%hruInfo(iHRU)%domCount, & ! intent(in):    total number of domains
                    gruInfo%hruInfo(iHRU)%domInfo,  & ! intent(inout): domain type and layer information
@@ -705,6 +702,7 @@ subroutine run_oneGRU(&
                     model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, & ! intent(in):    flag to use the lookup table for soil enthalpy
                     indxHRU%hru(dnrHRU)%dom(dnrDOM),          & ! intent(in):    snow and ice donor model indices
                     progHRU%hru(dnrHRU)%dom(dnrDOM),          & ! intent(in):    snow and ice donor prognostic variables
+                    diagHRU%hru(dnrHRU)%dom(dnrDOM)%var(iLookDIAG%scalarSfcMeltPond)%dat(1), & ! intent(in): donor surface melt pond
                     mparHRU%hru(iHRU)%dom(iDOM),              & ! intent(in):    model parameters
                     lookupHRU%hru(iHRU)%dom(iDOM),            & ! intent(in):    lookup tables
                     indxHRU%hru(iHRU)%dom(iDOM),              & ! intent(inout): model indices
@@ -719,6 +717,7 @@ subroutine run_oneGRU(&
                     model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, & ! intent(in):    flag to use the lookup table for soil enthalpy
                     indxHRU%hru(dnrHRU)%dom(dnrDOM),          & ! intent(in):    snow and ice donor model indices
                     progHRU%hru(dnrHRU)%dom(dnrDOM),          & ! intent(in):    snow and ice donor prognostic variables
+                    diagHRU%hru(dnrHRU)%dom(dnrDOM)%var(iLookDIAG%scalarSfcMeltPond)%dat(1), & ! intent(in): donor surface melt pond
                     mparHRU%hru(iHRU)%dom(iDOM),              & ! intent(in):    model parameters
                     lookupHRU%hru(iHRU)%dom(iDOM),            & ! intent(in):    lookup tables
                     indxHRU%hru(iHRU)%dom(iDOM),              & ! intent(inout): model indices
@@ -839,7 +838,7 @@ contains
           A = pr(iLookPROG%DOMarea)%dat(1)
           if(ipass==1) aOld(jH,jD) = max(A, 0._rkind)
           nS = ix(iLookINDEX%nSnow)%dat(1); nL = ix(iLookINDEX%nLake)%dat(1); nO = ix(iLookINDEX%nSoil)%dat(1)
-          sweL = pr(iLookPROG%scalarSWE)%dat(1) + pr(iLookPROG%scalarSfcMeltPond)%dat(1)
+          sweL = pr(iLookPROG%scalarSWE)%dat(1) + diagHRU%hru(jH)%dom(jD)%var(iLookDIAG%scalarSfcMeltPond)%dat(1)
           wSoil = 0._rkind
           do k=1,nO
             call soilLayerEnthalpy(model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, k, mparHRU%hru(jH)%dom(jD), &

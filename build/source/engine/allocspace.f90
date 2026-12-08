@@ -478,43 +478,33 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
  ! ************************************************************************************************
  ! public subroutine alloc_driver_work: allocate driver work structures
  ! ************************************************************************************************
-  subroutine alloc_driver_work(nGRU_local, dt_init, upArea, computeVegFlux, err, message)
+  subroutine alloc_driver_work(nGRU_local, upArea, computeVegFlux, err, message)
 
-  use data_types, only : gru_hru_i, gru_hru_d, gru_hru_dom_d
+  use data_types, only : gru_hru_i, gru_hru_d
   use globalData, only : gru_struc
 
   implicit none
 
   integer(i4b),intent(in)         :: nGRU_local
-  type(gru_hru_dom_d),intent(inout) :: dt_init
   type(gru_hru_d),intent(inout)     :: upArea
   type(gru_hru_i),intent(inout)     :: computeVegFlux
   integer(i4b),intent(out)        :: err
   character(*),intent(out)        :: message
 
   integer(i4b) :: iGRU
-  integer(i4b) :: iHRU
   integer(i4b) :: hruCount
-  integer(i4b) :: domCount
 
   err=0; message='alloc_driver_work/'
 
-  allocate(dt_init%gru(nGRU_local), upArea%gru(nGRU_local), computeVegFlux%gru(nGRU_local), stat=err)
+  allocate(upArea%gru(nGRU_local), computeVegFlux%gru(nGRU_local), stat=err)
   if(err/=0)then; message=trim(message)//'problem allocating GRU structures'; return; endif
 
   do iGRU=1,nGRU_local
     hruCount=gru_struc(iGRU)%hruCount  ! gru_struc populated in "read_dimension"
 
-    allocate(dt_init%gru(iGRU)%hru(hruCount), &
-             upArea%gru(iGRU)%hru(hruCount), &
+    allocate(upArea%gru(iGRU)%hru(hruCount), &
              computeVegFlux%gru(iGRU)%hru(hruCount), stat=err)
     if(err/=0)then; message=trim(message)//'problem allocating HRU structures'; return; endif
-
-    do iHRU=1,hruCount
-      domCount=gru_struc(iGRU)%hruInfo(iHRU)%domCount  ! gru_struc populated in "read_icond_nlayers"
-      allocate(dt_init%gru(iGRU)%hru(iHRU)%dom(domCount), stat=err)
-      if(err/=0)then; message=trim(message)//'problem allocating DOM structures'; return; endif
-    enddo
   enddo
 
   end subroutine alloc_driver_work

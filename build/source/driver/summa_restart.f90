@@ -57,7 +57,6 @@ contains
  USE var_derive_module,only:satHydCond                       ! module to calculate the saturated hydraulic conductivity in each soil layer
  ! global data structures
  USE globalData,only:gru_struc                               ! gru-hru mapping structures
- USE globalData,only:data_step                               ! length of the data step (s)
  USE globalData,only:model_decisions                         ! model decision structure
  USE globalData,only:iulog                                   ! i/o unit for logging messages
  USE globalData,only:isPrint                                 ! flag to enable informational screen/log output
@@ -122,7 +121,6 @@ contains
   bvarStruct           => summa1_struc%bvarStruct          , & ! x%gru(:)%var(:)%dat               -- basin-average variables
   gridStruct           => summa1_struc%gridStruct          , & ! x%gru(:)%grid(:)%var(:)%dat2(:,:) -- basin grid parameters and variables
   ! miscellaneous variables
-  dt_init              => summa1_struc%dt_init             , & ! used to initialize the length of the sub-step for each HRU
   nGRU_local           => summa1_struc%nGRU_local            & ! number of grouped response units
  ) ! assignment to variables in the data structures
  
@@ -252,9 +250,8 @@ contains
     if(progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarCanopyAirVPlast)%dat(1) > 0._rkind) &
       diagStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookDIAG%scalarVP_CanopyAir)%dat(1) = progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarCanopyAirVPlast)%dat(1)
 
-    ! the melt pond and sub-step length are computed before use, so are not restart variables
-    progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%dt_init)%dat(1) = data_step
-    progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarSfcMeltPond)%dat(1) = 0._rkind
+    ! the melt pond is computed before use, so is not a restart variable
+    diagStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookDIAG%scalarSfcMeltPond)%dat(1) = 0._rkind
 
     ! initialize canopy drip
     ! NOTE: canopy drip from the previous time step is used to compute throughfall for the current time step
@@ -302,17 +299,6 @@ contains
     err=20; return
 
   end select  ! groundwater option
-
-  ! *****************************************************************************
-  ! *** initialize time step
-  ! *****************************************************************************
-
-  ! initialize time step length for each HRU
-  do iHRU=1,gru_struc(iGRU)%hruCount
-   do iDOM=1,gru_struc(iGRU)%hruInfo(iHRU)%domCount
-    dt_init%gru(iGRU)%hru(iHRU)%dom(iDOM) = progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%dt_init)%dat(1) ! seconds
-   end do
-  end do
 
  end do  ! end looping through GRUs
 

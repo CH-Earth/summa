@@ -449,8 +449,6 @@ else
   ! skip variables that are computed later
   if(prog_meta(iVar)%varName=='scalarCanopyWat'           .or. &
      prog_meta(iVar)%varName=='scalarSurfaceTemp'         .or. &
-     prog_meta(iVar)%varName=='scalarSfcMeltPond'         .or. &
-     prog_meta(iVar)%varName=='dt_init'                   .or. &
      prog_meta(iVar)%varName=='mLayerVolFracWat'          .or. &
      prog_meta(iVar)%varName=='mLayerHeight'                   ) cycle
   ! the spectral albedo is a state of a SUMMA restart, and is built from the broadband albedo on a cold start
