@@ -1880,10 +1880,8 @@ subroutine coupled_em(&
         ! the top glacier layers keep their prescribed depth, refilled from below at their own ice and liquid fractions
         if(size(depthGlceTopLayer) == nGlce-noThetaChange)then
           mLayerDepth(nSnow+nLake+nSoil+1:nLayers-noThetaChange) = depthGlceTopLayer
-          do jLayer=nSnow+nLake+nSoil+1,nLayers
-            iLayerHeight(jLayer) = iLayerHeight(jLayer-1) + mLayerDepth(jLayer)
-            mLayerHeight(jLayer) = (iLayerHeight(jLayer-1) + iLayerHeight(jLayer))/2._rkind
-          end do
+          call calcHeight(indx_data,prog_data,err,cmessage)
+          if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
         end if
 
       else ! no glacier layers
@@ -2073,18 +2071,9 @@ contains
   if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
 
   ! reset the glacier depths, and recalculate the layer heights
-  ! NOTE: through the data structure, since the vectors were just reallocated
-  associate(&
-   mLayerDepth  => prog_data%var(iLookPROG%mLayerDepth)%dat  ,& ! depth of each layer (m)
-   iLayerHeight => prog_data%var(iLookPROG%iLayerHeight)%dat ,& ! height of the layer interfaces (m)
-   mLayerHeight => prog_data%var(iLookPROG%mLayerHeight)%dat  & ! height of the layer mid-points (m)
-   )
-   mLayerDepth(nSnow+nLake+nSoil+1:nLayers-noThetaChange) = depthGlceTopLayer
-   do iLayer=nSnow+nLake+nSoil+1,nLayers
-     iLayerHeight(iLayer) = iLayerHeight(iLayer-1) + mLayerDepth(iLayer)
-     mLayerHeight(iLayer) = (iLayerHeight(iLayer-1) + iLayerHeight(iLayer))/2._rkind
-   end do
-  end associate
+  prog_data%var(iLookPROG%mLayerDepth)%dat(nSnow+nLake+nSoil+1:nLayers-noThetaChange) = depthGlceTopLayer
+  call calcHeight(indx_data,prog_data,err,cmessage)
+  if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
  end subroutine restoreGlceLayers
 
  subroutine initialize_coupled_em

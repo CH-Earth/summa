@@ -1601,14 +1601,8 @@ subroutine updateGlacDomain(&
      if(layers_thick>verySmall)then
        thick_ratio = verySmall/layers_thick
        mLayerDepth(1:nSnow) = mLayerDepth(1:nSnow)*thick_ratio
-       mLayerHeight(1:nSnow) = mLayerHeight(1:nSnow)*thick_ratio
-       iLayerHeight(1:nSnow) = iLayerHeight(1:nSnow)*thick_ratio          
-
-       ! recalculate the layer heights below snow
-       do i=nSnow+1,nLayers
-         mLayerHeight(i) = mLayerHeight(i) + verySmall - layers_thick
-         iLayerHeight(i) = iLayerHeight(i) + verySmall - layers_thick
-       enddo
+       call calcHeight(indx_data,prog_data,err,cmessage)
+       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
      endif
 
    endif ! ( if changing soil layers or snow layers)

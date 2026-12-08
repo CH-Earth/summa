@@ -121,7 +121,6 @@ contains
  integer(i4b)                              :: iLayer                     ! index of model layer
  integer(i4b)                              :: iSoil                      ! index of soil layer
  real(rkind)                               :: volFracLiqIC,volFracIceIC  ! liquid and ice fractions in the initial conditions (-)
- real(rkind),parameter                     :: restartTol=1.e-8_rkind     ! largest departure from the retention curve a restart keeps in soil (-)
  real(rkind)                               :: fLiq                       ! fraction of liquid water on the vegetation canopy (-)
  real(rkind)                               :: vGn_m                      ! van Genutchen "m" parameter (-)
  real(rkind)                               :: scalarTheta                ! liquid water equivalent of total water [liquid water + ice] (-)
@@ -494,7 +493,6 @@ contains
        case(iname_soil)
 
        ! ensure consistency among state variables
-       volFracLiqIC = mLayerVolFracLiq(iLayer); volFracIceIC = mLayerVolFracIce(iLayer)
        call updatSoil(&
                       mLayerTemp(iLayer),              & ! intent(in): layer temperature (K)
                       mLayerMatricHead(iSoil),         & ! intent(in): matric head (m)
@@ -504,12 +502,6 @@ contains
                       mLayerVolFracIce(iLayer),        & ! intent(out): volumetric fraction of ice (-)
                       err,cmessage)                      ! intent(out): error control
        if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
-
-        ! a restart keeps its own split, since recomputing it changes the last bits
-        if(isRestart .and. abs(mLayerVolFracLiq(iLayer)-volFracLiqIC)<restartTol .and. abs(mLayerVolFracIce(iLayer)-volFracIceIC)<restartTol)then
-          mLayerVolFracLiq(iLayer) = volFracLiqIC
-          mLayerVolFracIce(iLayer) = volFracIceIC
-        end if
 
        if(checkEnthalpy)then ! enthalpy as state variable or in residual
          if(no_icond_enth .or. mLayerEnthalpy(iLayer)==realMissing)then ! no enthalpy in icond file, or a domain that has not run
@@ -539,8 +531,8 @@ contains
     ! end association to variables in the data structures
     end associate
 
-    ! if snow layers exist, compute snow depth and SWE
-    if(nSnow>0)then
+    ! if snow layers exist, compute SWE; a restart keeps its own, since the sum changes the last bits
+    if(nSnow>0 .and. .not.isRestart)then
      progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarSWE)%dat(1) = sum( (progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%mLayerVolFracLiq)%dat(1:nSnow)*iden_water + &
                                                                                     progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%mLayerVolFracIce)%dat(1:nSnow)*iden_ice)  * &
                                                                                     progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%mLayerDepth)%dat(1:nSnow) )
