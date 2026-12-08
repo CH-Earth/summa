@@ -96,6 +96,12 @@ waits for that generation's results. With a population of 20, 191 workers cannot
 be kept busy evaluating 191 distinct members of that generation. Group size and
 population size should therefore be considered together.
 
+A population larger than the worker pool runs each generation in rounds, the last
+of which idles any workers it does not fill: 100 members on 89 workers is a round
+of 89 then one of 11, with 78 workers idle. Each round also lasts as long as its
+slowest trial. Choose `population_size` as a multiple of the workers (ranks - 1),
+e.g. 89 or 178 on 90 ranks; the calibration prints a warning when it is not.
+
 The default population size is 100. The defaults for crossover probability,
 crossover distribution index, and mutation distribution index are 0.9, 20, and
 20. An omitted mutation probability is derived as one divided by the number of

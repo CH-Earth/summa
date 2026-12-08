@@ -613,6 +613,7 @@ contains
     integer(i4b), allocatable :: keep(:)         ! survivors' positions in combined
     logical(lgt) :: front(nSamples)              ! Pareto membership
     integer(i4b) :: nPop,nGen,iGen,first,last,i
+    integer(i4b) :: nWorker                      ! evaluation workers in the pool
     integer(i4b) :: nDone                        ! generations read from an earlier search
     character(len=1024) :: resume_file           ! calibration file of an earlier search, if any
     real(rkind),  allocatable :: r_value(:,:),r_objective(:,:),r_distance(:,:)
@@ -630,6 +631,12 @@ contains
     if(len_trim(settings%resume)>0) resume_file=settings%resume
     pm=settings%mutation_probability
     if(pm < 0._rkind) pm=1._rkind/real(size(search%param_names),rkind)
+    ! a generation must finish before the next is bred, so workers left over in its last round sit idle
+    nWorker=instance_parallel%size-1
+    if(nWorker > 0 .and. mod(nPop,max(nWorker,1)) /= 0) &
+      write(output_unit,'(A,I0,A,I0,A,I0,A,I0,A)') 'WARNING: NSGA-II population_size = ',nPop, &
+        ' is not a multiple of the ',nWorker,' workers; the last of the ',(nPop-1)/nWorker+1, &
+        ' rounds of each generation leaves ',nWorker-mod(nPop,nWorker),' of them idle'
     allocate(f(size(ledger%objective,1),nSamples),member(nPop),rank(nPop),distance(nPop), &
              combined(2*nPop),keep(nPop),stat=err)
     if(err/=0)then
