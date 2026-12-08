@@ -506,6 +506,8 @@ contains
   case('mLayerEnthalpy'                 ); get_ixProg = iLookPROG%mLayerEnthalpy                   ! enthalpy of the layers (J m-3)
   ! other state variables
   case('scalarAquiferStorage'           ); get_ixProg = iLookPROG%scalarAquiferStorage             ! relative aquifer storage -- above bottom of the soil profile (m)
+  case('scalarCanopyAirVPlast'          ); get_ixProg = iLookPROG%scalarCanopyAirVPlast            ! canopy air vapor pressure at the end of the data step (Pa)
+  case('mLayerEnthTempLast'             ); get_ixProg = iLookPROG%mLayerEnthTempLast               ! temperature component of enthalpy at the end of the data step (J m-3)
   case('scalarSurfaceTemp'              ); get_ixProg = iLookPROG%scalarSurfaceTemp                ! surface temperature (K)
   ! coordinate variables
   case('mLayerDepth'                    ); get_ixProg = iLookPROG%mLayerDepth                      ! depth of each layer (m)

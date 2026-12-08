@@ -334,12 +334,14 @@ contains
  integer(i4b)                              :: iLayer,jLayer                 ! layer indices
  logical(lgt)                              :: has_glacier                   ! flag for glacier presence in at least one GRU
  logical(lgt)                              :: has_wetland                   ! flag for wetlandpresence in at least one GRU
+ logical(lgt)                              :: no_spectral                   ! flag that the spectral albedo is not read from the initial conditions
  logical(lgt)                              :: no_dom                        ! flag for no domain variable in file
  ! currently only writing restart for progressive variables with these dimensions
  character(len=32),parameter               :: scalDimName   ='scalarv'      ! dimension name for scalar data
  character(len=32),parameter               :: midSoilDimName='midSoil'      ! dimension name for soil-only layers
  character(len=32),parameter               :: midTotoDimName='midToto'      ! dimension name for layered varaiables
  character(len=32),parameter               :: ifcTotoDimName='ifcToto'      ! dimension name for layered varaiables
+ character(len=32),parameter               :: specDimName   ='spectral'     ! dimension name for spectral bands
  character(len=32),parameter               :: tdhDimName    ='tdh'          ! dimension name for time-delay basin variables
  character(len=32),parameter               :: glacierDimName='glac'         ! dimension name for glacier variables
  integer(i8b),allocatable                  :: glac_id(:,:)                  ! glac id
@@ -442,13 +444,17 @@ else
  no_ice_vars=.false.
  no_ablfrac=.false.
  no_icond_enth=.false.
+ no_spectral = .not.aq_started .or. nf90_inq_varid(ncid,'spectralSnowAlbedoDiffuse',ncVarID)/=nf90_noerr
  do iVar = 1,size(prog_meta)
   ! skip variables that are computed later
   if(prog_meta(iVar)%varName=='scalarCanopyWat'           .or. &
-     prog_meta(iVar)%varName=='spectralSnowAlbedoDiffuse' .or. &
      prog_meta(iVar)%varName=='scalarSurfaceTemp'         .or. &
+     prog_meta(iVar)%varName=='scalarSfcMeltPond'         .or. &
+     prog_meta(iVar)%varName=='dt_init'                   .or. &
      prog_meta(iVar)%varName=='mLayerVolFracWat'          .or. &
      prog_meta(iVar)%varName=='mLayerHeight'                   ) cycle
+  ! the spectral albedo is a state of a SUMMA restart, and is built from the broadband albedo on a cold start
+  if(prog_meta(iVar)%varName=='spectralSnowAlbedoDiffuse' .and. .not.aq_started) cycle
   ! get variable id
   err = nf90_inq_varid(ncid,trim(prog_meta(iVar)%varName),ncVarID)
   if(err/=nf90_noerr)then
@@ -460,6 +466,9 @@ else
    if(prog_meta(iVar)%varName=='scalarGlceWE'         .or. &
       prog_meta(iVar)%varName=='glacMass4AreaChange'       )then; err=nf90_noerr; no_ice_vars=.true.; cycle; endif ! backwards compatible, may be missing, correct in check_icond
    if(prog_meta(iVar)%varName=='scalarAblFrac'             )then; err=nf90_noerr; no_ablfrac=.true.; cycle; endif ! backwards compatible, may be missing, correct in check_icond
+   if(prog_meta(iVar)%varName=='spectralSnowAlbedoDiffuse' )then; err=nf90_noerr; cycle; endif ! backwards compatible, may be missing: built from the broadband albedo
+   if(prog_meta(iVar)%varName=='mLayerEnthTempLast'        )then; err=nf90_noerr; cycle; endif ! backwards compatible, may be missing: check_icond builds it from the enthalpy
+   if(prog_meta(iVar)%varName=='scalarCanopyAirVPlast'     )then; err=nf90_noerr; cycle; endif ! backwards compatible, may be missing: the first flux call sets it from the air
    if(prog_meta(iVar)%varName=='scalarCanairEnthalpy' .or. &
       prog_meta(iVar)%varName=='scalarCanopyEnthalpy' .or. &  
       prog_meta(iVar)%varName=='mLayerEnthalpy'            )then; err=nf90_noerr; no_icond_enth=.true.; cycle; endif ! skip enthalpy variables if not in file
@@ -471,6 +480,7 @@ else
   ! get variable dimension IDs
   select case (prog_meta(iVar)%varType)
    case (iLookVarType%scalarv); err = nf90_inq_dimid(ncid,trim(scalDimName)   ,dimID); call netcdf_err(err,message)
+   case (iLookVarType%wLength); err = nf90_inq_dimid(ncid,trim(specDimName)   ,dimID); call netcdf_err(err,message)
    case (iLookVarType%midSoil); err = nf90_inq_dimid(ncid,trim(midSoilDimName),dimID); call netcdf_err(err,message)
    case (iLookVarType%midToto); err = nf90_inq_dimid(ncid,trim(midTotoDimName),dimID); call netcdf_err(err,message)
    case (iLookVarType%ifcToto); err = nf90_inq_dimid(ncid,trim(ifcTotoDimName),dimID); call netcdf_err(err,message)
@@ -533,6 +543,9 @@ else
        case (iLookVarType%scalarv)
         progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iVar)%dat(1)       = varData3(iDOM,iHRU_global,1)
         if(abs(progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iVar)%dat(1) - nf90_fill_double) < epsilon(varData3))then; err=20; endif
+       case (iLookVarType%wLength)
+        progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iVar)%dat(1:nSpecBand) = varData3(iDOM,iHRU_global,1:nSpecBand)
+        if(any(abs(progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iVar)%dat(1:nSpecBand) - nf90_fill_double) < epsilon(varData3)))then; err=20; endif
        case (iLookVarType%midSoil)
         progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iVar)%dat(1:nSoil) = varData3(iDOM,iHRU_global,1:nSoil)
         if(any(abs(progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iVar)%dat(1:nSoil) - nf90_fill_double) < epsilon(varData3)))then; err=20; endif
@@ -554,8 +567,10 @@ else
        progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarSnowAlbedo)%dat(1) = mparData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPARAM%albedoMax)%dat(1)
       endif
 
-      ! initialize the spectral albedo
-      progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat(1:nSpecBand) = progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarSnowAlbedo)%dat(1)
+      ! initialize the spectral albedo, unless a restart holds a usable one
+      if(no_spectral .or. (progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarSWE)%dat(1) > 0._rkind .and. &
+                           any(progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat(1:nSpecBand) <= 0._rkind))) &
+        progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat(1:nSpecBand) = progData%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarSnowAlbedo)%dat(1)
      endif ! (if last variable in the loop)
 
     end do ! iDOM

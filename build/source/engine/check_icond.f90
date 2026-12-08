@@ -60,6 +60,7 @@ contains
                         no_ablfrac,                    & ! intent(out):   flag that glacier ablation fraction variable is not in initial conditions
                         no_icond_enth,                 & ! intent(in):    flag that enthalpy not in initial conditions
                         use_lookup,                    & ! intent(in):    flag to use the lookup table for soil enthalpy                             
+                        isRestart,                     & ! intent(in):    flag that the initial conditions were written by SUMMA
                         err,message)                     ! intent(out):   error control
  ! --------------------------------------------------------------------------------------------------------
  ! modules
@@ -110,6 +111,7 @@ contains
  logical(lgt),intent(out)                  :: no_ablfrac                 ! if true, no glacier ablation fraction in initial conditions
  logical(lgt),intent(in)                   :: no_icond_enth              ! if true, no enthalpy in initial conditions
  logical(lgt),intent(in)                   :: use_lookup                 ! flag to use the lookup table for soil enthalpy, otherwise use hypergeometric function
+ logical(lgt),intent(in)                   :: isRestart                  ! flag that the initial conditions were written by SUMMA
  integer(i4b),intent(out)                  :: err                        ! error code
  character(*),intent(out)                  :: message                    ! returned error message
  ! locals
@@ -118,6 +120,8 @@ contains
  ! temporary variables for realism checks
  integer(i4b)                              :: iLayer                     ! index of model layer
  integer(i4b)                              :: iSoil                      ! index of soil layer
+ real(rkind)                               :: volFracLiqIC,volFracIceIC  ! liquid and ice fractions in the initial conditions (-)
+ real(rkind),parameter                     :: restartTol=1.e-8_rkind     ! largest departure from the retention curve a restart keeps in soil (-)
  real(rkind)                               :: fLiq                       ! fraction of liquid water on the vegetation canopy (-)
  real(rkind)                               :: vGn_m                      ! van Genutchen "m" parameter (-)
  real(rkind)                               :: scalarTheta                ! liquid water equivalent of total water [liquid water + ice] (-)
@@ -336,7 +340,8 @@ contains
      kappa  = (iden_ice/iden_water)*(LH_fus/(gravity*Tfreeze))  ! NOTE: J = kg m2 s-2
 
      ! check canopy ice content for unrealistic situations
-     if(scalarCanopyIce > canIceTol .and. scalarCanopyTemp > Tfreeze)then
+     ! a restart can hold ice on a buried canopy, which takes the air temperature
+     if(.not.isRestart .and. scalarCanopyIce > canIceTol .and. scalarCanopyTemp > Tfreeze)then
       ! ice content > threshold, terminate run
       write(message,'(A,E22.16,A,E9.3,A,F7.3,A,F7.3,A)') trim(message)//'canopy ice (=',scalarCanopyIce,') > canIceTol (=',canIceTol,') when canopy temperature (=',scalarCanopyTemp,') > Tfreeze (=',Tfreeze,')'
       err=20; return
@@ -453,6 +458,7 @@ contains
         if (layerType(iLayer)==iname_glce .or. layerType(iLayer)==iname_lake) frz_scale_use = snowfrz_scale*icefrz_mult
         
         ! ensure consistency among state variables
+        volFracLiqIC = mLayerVolFracLiq(iLayer); volFracIceIC = mLayerVolFracIce(iLayer)
         call updatSnLaGl(&
                         iLayer>nLayers-noThetaChange,   & ! intent(in):  flag that no liquid water in layer
                         mLayerTemp(iLayer),             & ! intent(in):  temperature (K)
@@ -463,6 +469,12 @@ contains
                         fLiq,                           & ! intent(out): fraction of liquid water (-)
                         err,cmessage)                     ! intent(out): error control
         if(err/=0)then; message=trim(message)//trim(cmessage); return; end if  ! (check for errors)
+
+        ! a restart keeps its own split, which the end-of-step sublimation can leave off the freezing curve
+        if(isRestart)then
+          mLayerVolFracLiq(iLayer) = volFracLiqIC
+          mLayerVolFracIce(iLayer) = volFracIceIC
+        end if
 
         if(checkEnthalpy)then ! enthalpy as state variable or in residual
           if(no_icond_enth .or. mLayerEnthalpy(iLayer)==realMissing)then ! no enthalpy in icond file, or a domain that has not run
@@ -482,6 +494,7 @@ contains
        case(iname_soil)
 
        ! ensure consistency among state variables
+       volFracLiqIC = mLayerVolFracLiq(iLayer); volFracIceIC = mLayerVolFracIce(iLayer)
        call updatSoil(&
                       mLayerTemp(iLayer),              & ! intent(in): layer temperature (K)
                       mLayerMatricHead(iSoil),         & ! intent(in): matric head (m)
@@ -491,6 +504,12 @@ contains
                       mLayerVolFracIce(iLayer),        & ! intent(out): volumetric fraction of ice (-)
                       err,cmessage)                      ! intent(out): error control
        if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
+
+        ! a restart keeps its own split, since recomputing it changes the last bits
+        if(isRestart .and. abs(mLayerVolFracLiq(iLayer)-volFracLiqIC)<restartTol .and. abs(mLayerVolFracIce(iLayer)-volFracIceIC)<restartTol)then
+          mLayerVolFracLiq(iLayer) = volFracLiqIC
+          mLayerVolFracIce(iLayer) = volFracIceIC
+        end if
 
        if(checkEnthalpy)then ! enthalpy as state variable or in residual
          if(no_icond_enth .or. mLayerEnthalpy(iLayer)==realMissing)then ! no enthalpy in icond file, or a domain that has not run

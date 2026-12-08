@@ -1990,6 +1990,10 @@ subroutine coupled_em(&
         end associate
       end if
 
+      ! save what the next step starts from, for a restart
+      prog_data%var(iLookPROG%mLayerEnthTempLast)%dat(:) = diag_data%var(iLookDIAG%mLayerEnthTemp)%dat(:)
+      prog_data%var(iLookPROG%scalarCanopyAirVPlast)%dat(1) = diag_data%var(iLookDIAG%scalarVP_CanopyAir)%dat(1)
+
       ! save the surface temperature (just to make things easier to visualize)
       prog_data%var(iLookPROG%scalarSurfaceTemp)%dat(1) = prog_data%var(iLookPROG%mLayerTemp)%dat(1)
 

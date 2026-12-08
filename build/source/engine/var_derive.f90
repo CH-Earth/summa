@@ -151,6 +151,7 @@ contains
  real(rkind), parameter          :: rootTolerance = 0.05_rkind ! tolerance for error in doubleExp rooting option
  real(rkind)                     :: error            ! machine precision error in rooting distribution
  real(rkind)                     :: rootingDepth_use  ! rooting depth used in the calculation (m)
+ real(rkind),allocatable         :: iLayerHeight(:)  ! interface height below the soil surface (m)
  ! initialize error control
  err=0; message='rootDensty/'
 
@@ -170,12 +171,15 @@ contains
  nLake                 =>indx_data%var(iLookINDEX%nLake)%dat(1),                & ! number of lake layers
  nSoil                 =>indx_data%var(iLookINDEX%nSoil)%dat(1),                & ! number of soil layers
  nGlce                 =>indx_data%var(iLookINDEX%nGlce)%dat(1),                & ! number of glacier ice layers
- iLayerHeight          =>prog_data%var(iLookPROG%iLayerHeight)%dat,             & ! height of the layer interface (m)
+ mLayerDepth           =>prog_data%var(iLookPROG%mLayerDepth)%dat,              & ! depth of each layer (m)
  ! associate the values in the model variable structures
  scalarAquiferRootFrac =>diag_data%var(iLookDIAG%scalarAquiferRootFrac)%dat(1), & ! fraction of roots below the soil profile (in the aquifer)
  mLayerRootDensity     =>diag_data%var(iLookDIAG%mLayerRootDensity)%dat         & ! fraction of roots in each soil layer (-)
  ) ! end associate
  ! ----------------------------------------------------------------------------------
+
+ ! heights from the soil surface, so the result does not depend on the snow above to the last bit
+ call soilHeights(mLayerDepth,nSnow+nLake,nSnow+nLake+nSoil+nGlce,iLayerHeight)
 
  ! compute the fraction of roots in each soil layer
  rootingDepth_use = rootingDepth
@@ -267,6 +271,7 @@ contains
  ! declare local variables
  integer(i4b)                    :: iLayer              ! loop through layers
  integer(i4b)                    :: iSoil               ! index for soil layers
+ real(rkind),allocatable         :: iLayerHeight(:),mLayerHeight(:) ! interface and mid-point height below the soil surface (m)
  real(rkind)                     :: ifcDepthScaleFactor ! depth scaling factor (layer interfaces)
  real(rkind)                     :: midDepthScaleFactor ! depth scaling factor (layer midpoints)
  integer(i4b)                    :: ix_hc_profile       ! index for the choice of the hydraulic conductivity profile
@@ -291,14 +296,16 @@ contains
  nSoil              => indx_data%var(iLookINDEX%nSoil)%dat(1),          & ! number of soil layers
  nGlce              => indx_data%var(iLookINDEX%nGlce)%dat(1),          & ! number of glacier ice layers
  ! associate the coordinate variables
- mLayerHeight       => prog_data%var(iLookPROG%mLayerHeight)%dat,       & ! height at the mid-point of each layer (m)
- iLayerHeight       => prog_data%var(iLookPROG%iLayerHeight)%dat,       & ! height at the interface of each layer (m)
+ mLayerDepth        => prog_data%var(iLookPROG%mLayerDepth)%dat,        & ! depth of each layer (m)
  ! associate the values in the model variable structures
  mLayerSatHydCondMP => flux_data%var(ilookFLUX%mlayersathydcondmp)%dat, & ! saturated hydraulic conductivity for macropores at the mid-point of each layer (m s-1)
  mLayerSatHydCond   => flux_data%var(ilookFLUX%mlayersathydcond)%dat,   & ! saturated hydraulic conductivity at the mid-point of each layer (m s-1)
  iLayerSatHydCond   => flux_data%var(ilookFLUX%ilayersathydcond)%dat    & ! saturated hydraulic conductivity at the interface of each layer (m s-1)
  ) ! end associate
  ! ----------------------------------------------------------------------------------
+
+ ! heights from the soil surface, so the result does not depend on the snow above to the last bit
+ call soilHeights(mLayerDepth,nSnow+nLake,nSnow+nLake+nSoil+nGlce,iLayerHeight,mLayerHeight)
 
  ! NOTE: could do constant profile with the power-law profile with exponent=1, but keep constant profile decision for clarity
  ix_hc_profile = model_decisions(iLookDECISIONS%hc_profile)%iDecision
@@ -416,6 +423,27 @@ contains
  end associate
 
  end subroutine satHydCond
+
+ ! **********************************************************************************************************
+ ! private subroutine soilHeights: interface and mid-point heights, positive downward from the top of the soil
+ ! **********************************************************************************************************
+ subroutine soilHeights(mLayerDepth,nAbove,nLayers,iHeight,mHeight)
+ implicit none
+ real(rkind),intent(in)                       :: mLayerDepth(:)   ! depth of each layer (m)
+ integer(i4b),intent(in)                      :: nAbove,nLayers   ! snow and lake layers above the soil, and all layers
+ real(rkind),allocatable,intent(out)          :: iHeight(:)       ! interface height (m)
+ real(rkind),allocatable,intent(out),optional :: mHeight(:)       ! mid-point height (m)
+ integer(i4b)                                 :: iLayer           ! loop through layers
+ allocate(iHeight(0:nLayers))
+ iHeight(nAbove) = 0._rkind
+ do iLayer=nAbove+1,nLayers
+  iHeight(iLayer) = iHeight(iLayer-1) + mLayerDepth(iLayer)
+ end do
+ do iLayer=nAbove,1,-1
+  iHeight(iLayer-1) = iHeight(iLayer) - mLayerDepth(iLayer)
+ end do
+ if(present(mHeight)) mHeight = iHeight(0:nLayers-1) + mLayerDepth(1:nLayers)/2._rkind
+ end subroutine soilHeights
 
  ! **********************************************************************************************************
  ! public subroutine fracFuture: compute the fraction of runoff in future time steps

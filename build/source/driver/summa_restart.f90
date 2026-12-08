@@ -57,6 +57,7 @@ contains
  USE var_derive_module,only:satHydCond                       ! module to calculate the saturated hydraulic conductivity in each soil layer
  ! global data structures
  USE globalData,only:gru_struc                               ! gru-hru mapping structures
+ USE globalData,only:data_step                               ! length of the data step (s)
  USE globalData,only:model_decisions                         ! model decision structure
  USE globalData,only:iulog                                   ! i/o unit for logging messages
  USE globalData,only:isPrint                                 ! flag to enable informational screen/log output
@@ -90,6 +91,7 @@ contains
  character(LEN=256)                    :: cmessage           ! error message of downwind routine
  character(LEN=256)                    :: restartFile        ! restart file name
  integer(i4b)                          :: iGRU,iHRU,iDOM     ! looping variables
+ real(rkind),parameter                 :: enthTol=1.e-4_rkind ! round-off allowed in a restored enthalpy component (J m-3)
  logical(lgt)                          :: checkEnthalpy      ! flag if checking enthalpy for consistency
  logical(lgt)                          :: no_dom_vars        ! flag that domain variables are not in initial conditions
  logical(lgt)                          :: no_ice_vars        ! flag that glacier ice variables are not in initial conditions
@@ -173,6 +175,7 @@ contains
                   no_ablfrac,                   & ! intent(out):   flag that glacier ablation fraction variable is not in initial conditions
                   no_icond_enth,                & ! intent(in):    flag that enthalpy not in initial conditions
                   use_lookup,                   & ! intent(in):    flag to use the lookup table for soil enthalpy
+                  aq_started,                   & ! intent(in):    flag that the initial conditions were written by SUMMA
                   err,cmessage)                   ! intent(out):   error control
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
@@ -240,6 +243,18 @@ contains
                       err,cmessage)                                 ! error control
       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
     endif
+
+    ! restore end-of-step values to the last bit; an enthalpy that disagrees with the rebuilt one is stale, from an edited file
+    associate(enthLast => progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%mLayerEnthTempLast)%dat, &
+              enthTemp => diagStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookDIAG%mLayerEnthTemp)%dat)
+      where(enthLast /= realMissing .and. (enthTemp == realMissing .or. abs(enthLast - enthTemp) < enthTol)) enthTemp = enthLast
+    end associate
+    if(progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarCanopyAirVPlast)%dat(1) > 0._rkind) &
+      diagStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookDIAG%scalarVP_CanopyAir)%dat(1) = progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarCanopyAirVPlast)%dat(1)
+
+    ! the melt pond and sub-step length are computed before use, so are not restart variables
+    progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%dt_init)%dat(1) = data_step
+    progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarSfcMeltPond)%dat(1) = 0._rkind
 
     ! initialize canopy drip
     ! NOTE: canopy drip from the previous time step is used to compute throughfall for the current time step
