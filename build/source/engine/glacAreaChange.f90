@@ -1601,14 +1601,8 @@ subroutine updateGlacDomain(&
      if(layers_thick>verySmall)then
        thick_ratio = verySmall/layers_thick
        mLayerDepth(1:nSnow) = mLayerDepth(1:nSnow)*thick_ratio
-       mLayerHeight(1:nSnow) = mLayerHeight(1:nSnow)*thick_ratio
-       iLayerHeight(1:nSnow) = iLayerHeight(1:nSnow)*thick_ratio          
-
-       ! recalculate the layer heights below snow
-       do i=nSnow+1,nLayers
-         mLayerHeight(i) = mLayerHeight(i) + verySmall - layers_thick
-         iLayerHeight(i) = iLayerHeight(i) + verySmall - layers_thick
-       enddo
+       call calcHeight(indx_data,prog_data,err,cmessage)
+       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
      endif
 
    endif ! ( if changing soil layers or snow layers)
@@ -1872,6 +1866,7 @@ subroutine startGlacDomain(&
                   ! snow and ice donor
                   indx_dnr,            & ! intent(in):    snow and ice donor model indices
                   prog_dnr,            & ! intent(in):    snow and ice donor prognostic variables
+                  meltPondDnr,         & ! intent(in):    donor surface melt pond (kg m-2)
                   ! domain to start
                   mpar_data,           & ! intent(in):    model parameters
                   lookup_data,         & ! intent(in):    lookup tables
@@ -1898,6 +1893,7 @@ subroutine startGlacDomain(&
   logical(lgt),intent(in)         :: use_lookup               ! flag to use the lookup table for soil enthalpy
   type(var_ilength),intent(in)    :: indx_dnr                 ! donor model indices
   type(var_dlength),intent(in)    :: prog_dnr                 ! donor prognostic variables
+   real(rkind),intent(in)          :: meltPondDnr              ! donor surface melt pond (kg m-2)
   type(var_ilength),intent(in),optional :: indx_dbr           ! debris donor model indices
   type(var_dlength),intent(in),optional :: prog_dbr           ! debris donor prognostic variables
   type(var_dlength),intent(in)    :: mpar_data                ! model parameters
@@ -1974,11 +1970,11 @@ subroutine startGlacDomain(&
    if(dSnow>0)then
      prog_data%var(iLookPROG%scalarSWE)%dat(1) = sum((dLayerLiq(1:dSnow)*iden_water + dLayerIce(1:dSnow)*iden_ice)*dLayerDepth(1:dSnow))
      prog_data%var(iLookPROG%scalarSnowDepth)%dat(1) = sum(dLayerDepth(1:dSnow))
-     prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1) = 0._rkind
+     diag_data%var(iLookDIAG%scalarSfcMeltPond)%dat(1) = 0._rkind
    else
      prog_data%var(iLookPROG%scalarSWE)%dat(1) = prog_dnr%var(iLookPROG%scalarSWE)%dat(1)
      prog_data%var(iLookPROG%scalarSnowDepth)%dat(1) = prog_dnr%var(iLookPROG%scalarSnowDepth)%dat(1)
-     prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1) = prog_dnr%var(iLookPROG%scalarSfcMeltPond)%dat(1)
+     diag_data%var(iLookDIAG%scalarSfcMeltPond)%dat(1) = meltPondDnr
    endif
    prog_data%var(iLookPROG%scalarSnowAlbedo)%dat = prog_dnr%var(iLookPROG%scalarSnowAlbedo)%dat
    prog_data%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat = prog_dnr%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat

@@ -79,7 +79,6 @@ subroutine run_oneHRU(&
                       ! model control
                       hru_nc,              & ! intent(in):    hru index in netcdf
                       hruId,               & ! intent(in):    hruId
-                      dt_init,             & ! intent(inout): used to initialize the length of the sub-step for each HRU
                       computeVegFlux,      & ! intent(inout): flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
                       ndom,                & ! intent(in):    number of domains
                       domInfo,             & ! intent(inout): domain type and number of layers
@@ -105,7 +104,6 @@ subroutine run_oneHRU(&
   ! model control
   integer(i4b)       , intent(in)    :: hru_nc              ! hru index in netcdf
   integer(i8b)       , intent(in)    :: hruId               ! hruId
-  type(dom_d)        , intent(inout) :: dt_init             ! used to initialize the length of the sub-step for each HRU
   logical(lgt)       , intent(inout) :: computeVegFlux      ! flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
   integer(i4b)       , intent(in)    :: ndom                ! number of domains
   type(dom_info)     , intent(inout) :: domInfo(:)          ! domain type and number of layers
@@ -191,7 +189,6 @@ subroutine run_oneHRU(&
       call coupled_em(&
                      ! model control
                      hruId,               & ! intent(in):    hruId
-                     dt_init%dom(i),      & ! intent(inout): initial time step
                      1,                   & ! intent(in):    used to adjust the length of the timestep with failure in Actors (non-Actors here, always 1)
                      use_computeVegFlux,  & ! intent(inout): flag to indicate if we are computing fluxes over vegetation
                      fracJulDay,          & ! intent(in):    fractional julian days since the start of year

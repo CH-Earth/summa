@@ -98,6 +98,7 @@ contains
  ! --------------------------------------------------------------------------------------------------------
  ! computational modules
  USE snow_utils_module,only:fracliquid,templiquid          ! functions to compute temperature/liquid water
+ USE var_derive_module,only:calcHeight                     ! layer heights from layer depths
  USE globalData,only:veryBig
  implicit none
  ! --------------------------------------------------------------------------------------------------------
@@ -352,8 +353,6 @@ contains
 
   ! associate coordinate variables in data structure (after the last reallocation of the layer vectors)
   geometry: associate(&
-  mLayerHeight     => prog_data%var(iLookPROG%mLayerHeight)%dat       ,& ! height of the layer mid-point (m)
-  iLayerHeight     => prog_data%var(iLookPROG%iLayerHeight)%dat       ,& ! height of the layer interface (m)
   layerType        => indx_data%var(iLookINDEX%layerType)%dat         ,& ! type of each layer (iname_snow or iname_soil)
   nSnow            => indx_data%var(iLookINDEX%nSnow)%dat(1)          ,& ! number of snow layers
   nLake            => indx_data%var(iLookINDEX%nLake)%dat(1)          ,& ! number of lake layers
@@ -383,11 +382,8 @@ contains
   nLayers = nSnow + nLake + nSoil + nGlce
 
   ! re-set coordinate variables
-  iLayerHeight(0) = -scalarSnowDepth
-  do jLayer=1,nLayers
-   iLayerHeight(jLayer) = iLayerHeight(jLayer-1) + depth(jLayer)
-   mLayerHeight(jLayer) = (iLayerHeight(jLayer-1) + iLayerHeight(jLayer))/2._rkind
-  end do
+  call calcHeight(indx_data,prog_data,err,cmessage)
+  if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
 
   ! check the snow layers add up to the snow depth (a snow divide; a glacier divide may run with snow that has no layer yet)
   if(.not.doGlac .and. abs(sum(prog_data%var(iLookPROG%mLayerDepth)%dat(1:nSnow)) - scalarSnowDepth) > snowDepthTol)then

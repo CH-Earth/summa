@@ -125,7 +125,6 @@ contains
 subroutine coupled_em(&
                       ! model control
                       hruId,             & ! intent(in):    hruId
-                      dt_init,           & ! intent(inout): used to initialize the size of the sub-step
                       dt_init_factor,    & ! intent(in):    Used to adjust the length of the timestep in the event of a failure
                       computeVegFlux,    & ! intent(inout): flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
                       fracJulDay,        & ! intent(in):    fractional julian days since the start of year
@@ -180,7 +179,6 @@ subroutine coupled_em(&
   ! -------------------------------------------------------------------------------------------------------------------------
   ! input-output: control
   integer(i8b),intent(in)              :: hruId                    ! hruId
-  real(rkind),intent(inout)            :: dt_init                  ! used to initialize the size of the sub-step
   integer(i4b),intent(in)              :: dt_init_factor           ! Used to adjust the length of the timestep in the event of a failure
   logical(lgt),intent(inout)           :: computeVegFlux           ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
   real(rkind),intent(in)               :: fracJulDay               ! fractional julian days since the start of year
@@ -748,8 +746,7 @@ subroutine coupled_em(&
     whole_step = maxstep
     dt_solv       = 0._rkind   ! length of time step that has been completed (s)
     dt_solvInner  = 0._rkind   ! length of time step that has been completed (s) in whole_step subStep
-    dt_init = min(data_step,whole_step,maxstep_op) / dt_init_factor  ! initial substep length (s)
-    dt_sub = dt_init
+    dt_sub  = min(data_step,whole_step,maxstep_op) / dt_init_factor  ! initial substep length (s)
     dtSave  = whole_step       ! length of whole substep
 
     ! initialize the number of sub-steps
@@ -769,7 +766,7 @@ subroutine coupled_em(&
 
       ! print progress
       if(globalPrintFlag)then
-        write(*,'(a,1x,4(f13.5,1x))') ' start of step: dt_init, dt_sub, dt_solv, data_step: ', dt_init, dt_sub, dt_solv, data_step
+        write(*,'(a,1x,3(f13.5,1x))') ' start of step: dt_sub, dt_solv, data_step: ', dt_sub, dt_solv, data_step
         print*, 'stepFailure = ', stepFailure
         print*, 'before resizeData: nSnow, nLake, nSoil, nGlce = ', nSnow, nLake, nSoil, nGlce
       endif
@@ -989,7 +986,7 @@ subroutine coupled_em(&
                           ! input/output: integrated snowpack properties
                           prog_data%var(iLookPROG%scalarSWE)%dat(1),               & ! intent(inout): snow water equivalent (kg m-2)
                           prog_data%var(iLookPROG%scalarSnowDepth)%dat(1),         & ! intent(inout): snow depth (m)
-                          prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1),       & ! intent(out):   surface melt pond (kg m-2)
+                          diag_data%var(iLookDIAG%scalarSfcMeltPond)%dat(1),       & ! intent(out):   surface melt pond (kg m-2)
                           ! input/output: properties of the upper-most soil layer
                           prog_data%var(iLookPROG%mLayerTemp)%dat(nSnow+1),        & ! intent(inout): surface layer temperature (K)
                           prog_data%var(iLookPROG%mLayerDepth)%dat(nSnow+1),       & ! intent(inout): surface layer depth (m)
@@ -1361,7 +1358,7 @@ subroutine coupled_em(&
         end associate sublime
 
         ! increment change in storage associated with the surface melt pond (kg m-2)
-        if(nSnow==0) sfcMeltPond = sfcMeltPond + prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1)
+        if(nSnow==0) sfcMeltPond = sfcMeltPond + diag_data%var(iLookDIAG%scalarSfcMeltPond)%dat(1)
 
       endif ! (do_outer loop)
 
@@ -1487,10 +1484,6 @@ subroutine coupled_em(&
         ! add mean step size for the data_step to the total step size sum
         diag_data%var(iLookDIAG%meanStepSize)%dat(1) =  diag_data%var(iLookDIAG%meanStepSize)%dat(1) + sumStepSize
       endif
-
-      ! save the time step to initialize the subsequent step
-      if(dt_solv<data_step .or. nsub==1) dt_init = dt_sub
-
       ! check
       if(globalPrintFlag)&
       write(*,'(a,1x,3(f18.5,1x))') 'dt_sub, dt_solv, data_step: ', dt_sub, dt_solv, data_step
@@ -1585,7 +1578,7 @@ subroutine coupled_em(&
     ! ---------------------
 
     ! save the average melt pond storage in the data structures
-    prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1) = sfcMeltPond
+    diag_data%var(iLookDIAG%scalarSfcMeltPond)%dat(1) = sfcMeltPond
 
     ! associate local variables with information in the data structures
     associate(&
@@ -1880,10 +1873,8 @@ subroutine coupled_em(&
         ! the top glacier layers keep their prescribed depth, refilled from below at their own ice and liquid fractions
         if(size(depthGlceTopLayer) == nGlce-noThetaChange)then
           mLayerDepth(nSnow+nLake+nSoil+1:nLayers-noThetaChange) = depthGlceTopLayer
-          do jLayer=nSnow+nLake+nSoil+1,nLayers
-            iLayerHeight(jLayer) = iLayerHeight(jLayer-1) + mLayerDepth(jLayer)
-            mLayerHeight(jLayer) = (iLayerHeight(jLayer-1) + iLayerHeight(jLayer))/2._rkind
-          end do
+          call calcHeight(indx_data,prog_data,err,cmessage)
+          if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
         end if
 
       else ! no glacier layers
@@ -1990,6 +1981,10 @@ subroutine coupled_em(&
         end associate
       end if
 
+      ! save what the next step starts from, for a restart
+      prog_data%var(iLookPROG%mLayerEnthTempLast)%dat(:) = diag_data%var(iLookDIAG%mLayerEnthTemp)%dat(:)
+      prog_data%var(iLookPROG%scalarCanopyAirVPlast)%dat(1) = diag_data%var(iLookDIAG%scalarVP_CanopyAir)%dat(1)
+
       ! save the surface temperature (just to make things easier to visualize)
       prog_data%var(iLookPROG%scalarSurfaceTemp)%dat(1) = prog_data%var(iLookPROG%mLayerTemp)%dat(1)
 
@@ -2069,18 +2064,9 @@ contains
   if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
 
   ! reset the glacier depths, and recalculate the layer heights
-  ! NOTE: through the data structure, since the vectors were just reallocated
-  associate(&
-   mLayerDepth  => prog_data%var(iLookPROG%mLayerDepth)%dat  ,& ! depth of each layer (m)
-   iLayerHeight => prog_data%var(iLookPROG%iLayerHeight)%dat ,& ! height of the layer interfaces (m)
-   mLayerHeight => prog_data%var(iLookPROG%mLayerHeight)%dat  & ! height of the layer mid-points (m)
-   )
-   mLayerDepth(nSnow+nLake+nSoil+1:nLayers-noThetaChange) = depthGlceTopLayer
-   do iLayer=nSnow+nLake+nSoil+1,nLayers
-     iLayerHeight(iLayer) = iLayerHeight(iLayer-1) + mLayerDepth(iLayer)
-     mLayerHeight(iLayer) = (iLayerHeight(iLayer-1) + iLayerHeight(iLayer))/2._rkind
-   end do
-  end associate
+  prog_data%var(iLookPROG%mLayerDepth)%dat(nSnow+nLake+nSoil+1:nLayers-noThetaChange) = depthGlceTopLayer
+  call calcHeight(indx_data,prog_data,err,cmessage)
+  if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
  end subroutine restoreGlceLayers
 
  subroutine initialize_coupled_em

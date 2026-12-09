@@ -364,7 +364,7 @@ MODULE var_lookup
   integer(i4b)    :: tempLapseRate         = integerMissing    ! air temperature decrease per metre above the HRU elevation (K m-1)
   ! glacier firn compaction
   integer(i4b)    :: firnViscosity         = integerMissing    ! viscosity of glacier firn under its overburden, scaled by the remaining pore space (Pa s)
-  integer(i4b)    :: precipMultip          = integerMissing    ! precipitation multiplier, rain and snow (-)
+  integer(i4b)    :: liquidPrecipMultip    = integerMissing    ! rainfall multiplier (-)
  endtype iLook_param
 
  ! ***********************************************************************************************************
@@ -372,7 +372,6 @@ MODULE var_lookup
  ! ***********************************************************************************************************
  type, public :: iLook_prog
   ! variables for time stepping
-  integer(i4b)    :: dt_init                     = integerMissing    ! length of initial time step at start of next data interval (s)
   ! state variables for vegetation
   integer(i4b)    :: scalarCanopyIce             = integerMissing    ! mass of ice on the vegetation canopy (kg m-2)
   integer(i4b)    :: scalarCanopyLiq             = integerMissing    ! mass of liquid water on the vegetation canopy (kg m-2)
@@ -384,7 +383,6 @@ MODULE var_lookup
   integer(i4b)    :: scalarSnowAlbedo            = integerMissing    ! snow albedo for the entire spectral band (-)
   integer(i4b)    :: scalarSnowDepth             = integerMissing    ! total snow depth (m)
   integer(i4b)    :: scalarSWE                   = integerMissing    ! snow water equivalent (kg m-2)
-  integer(i4b)    :: scalarSfcMeltPond           = integerMissing    ! ponded water caused by melt of the "snow without a layer" (kg m-2)
   ! state variables for glacier
   integer(i4b)    :: glacMass4AreaChange         = integerMissing    ! since updateJulDay glacier layers together mass change (kg m-2) 
   integer(i4b)    :: scalarGlceWE                = integerMissing    ! glacier ice (not snow) water equivalent change over simulation (kg m-2)
@@ -411,6 +409,8 @@ MODULE var_lookup
   integer(i4b)    :: DOMaspect                   = integerMissing    ! azimuth in degrees East of North of the domain (degrees)
   integer(i4b)    :: DOMcontourLength            = integerMissing    ! length of contour at downslope edge of the domain (m)
   integer(i4b)    :: scalarAblFrac               = integerMissing    ! fraction of the domain that is in a glacier ablation zone (-)
+  integer(i4b)    :: scalarCanopyAirVPlast       = integerMissing    ! canopy air vapor pressure at the end of the data step (Pa)
+  integer(i4b)    :: mLayerEnthTempLast          = integerMissing    ! temperature component of enthalpy at the end of the data step (J m-3)
  endtype iLook_prog
 
  ! ***********************************************************************************************************
@@ -549,6 +549,8 @@ MODULE var_lookup
   ! frozen ground
   integer(i4b)    :: scalarFrostTableDepth           = integerMissing ! depth below the soil surface of the top of the shallowest frozen soil layer (m)
   integer(i4b)    :: scalarActiveLayerDepth          = integerMissing ! thickness of the soil above the perennially frozen ground below it (m)
+  ! melt of the snow without a layer
+  integer(i4b)    :: scalarSfcMeltPond               = integerMissing ! ponded water caused by melt of the "snow without a layer" (kg m-2)
  endtype iLook_diag
 
  ! ***********************************************************************************************************
@@ -1071,7 +1073,7 @@ MODULE var_lookup
                                                                          81, 82, 83, 84, 85, 86, 87, 88, 89, 90,&
                                                                          91, 92, 93, 94, 95, 96, 97, 98, 99,100,&
                                                                         101,102,103,104,105,106,107,108,109,110,&
-                                                                        111,112,113,114,115)
+                                                                        111,112,113,114,115,116)
  ! named variables: model fluxes
  type(iLook_flux),    public,parameter :: iLookFLUX     =iLook_flux    (  1,  2,  3,  4,  5,  6,  7,  8,  9, 10,&
                                                                          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,&

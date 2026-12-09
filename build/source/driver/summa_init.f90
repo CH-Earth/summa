@@ -199,7 +199,6 @@ contains
 
       ! run time variables
       computeVegFlux       => summa1_struc%computeVegFlux      , & ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
-      dt_init              => summa1_struc%dt_init             , & ! used to initialize the length of the sub-step for each HRU
       upArea               => summa1_struc%upArea              , & ! area upslope of each HRU
   
       ! GRU and HRU dimensions
@@ -363,7 +362,7 @@ contains
       endif
   
       ! allocate driver work structures
-      call alloc_driver_work(nGRU_local, dt_init, upArea, computeVegFlux, err, cmessage)
+      call alloc_driver_work(nGRU_local, upArea, computeVegFlux, err, cmessage)
       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
   
       ! *****************************************************************************
