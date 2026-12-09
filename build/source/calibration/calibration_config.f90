@@ -70,11 +70,11 @@ contains
         case('obs_transform')
           call get_value(calib_table,trim(keys(i)%key),calib%obs_transform,stat=istat)
 
-        case('boxcox_lambda')
-          call get_value(calib_table,trim(keys(i)%key),calib%boxcox_lambda,stat=istat)
+        case('lambda')
+          call get_value(calib_table,trim(keys(i)%key),calib%lambda,stat=istat)
           if(istat==0)then
-            if(.not.ieee_is_finite(calib%boxcox_lambda))then
-              message=trim(message)//'calibration.boxcox_lambda must be finite'
+            if(.not.ieee_is_finite(calib%lambda))then
+              message=trim(message)//'calibration.lambda must be finite'
               ierr=20; return
             endif
           endif
@@ -142,6 +142,43 @@ contains
       endif
 
     enddo
+
+    ! Validate the configuration when no explicit target list is provided.
+    if(.not.calib_table%has_key('target'))then
+    
+      if(allocated(calib%obs_transform))then
+    
+        select case(trim(calib%obs_transform))
+    
+          case('boxcox','power')
+    
+            if(.not.calib_table%has_key('lambda'))then
+              message=trim(message)// &
+                      'calibration.lambda is required for boxcox or power'
+              ierr=20; return
+            endif
+    
+            if(trim(calib%obs_transform)=='power')then
+              if(calib%lambda==0._rkind)then
+                message=trim(message)//'power lambda must be nonzero'
+                ierr=20; return
+              endif
+            endif
+    
+          case('none','log')
+            ! No exponent required.
+    
+          case default
+    
+            message=trim(message)//'unknown obs_transform "'// &
+                    trim(calib%obs_transform)//'"'
+            ierr=20; return
+    
+        end select
+    
+      endif
+    
+    endif
 
   end subroutine parse_calibration_settings
 
@@ -950,11 +987,16 @@ contains
           select case(trim(target_keys(j)%key))
 
             case('name','variable','obs_path','obs_file','vname_obs', &
-                 'metric','obs_transform','boxcox_lambda','weight','obs_units', &
-                 'spatial_unit','spatial_id','accumulate',           &
-                 'baseline_start','baseline_end','balance',         &
+                 'metric','obs_transform','lambda','weight','obs_units', &
+                 'spatial_unit','spatial_id','accumulate', &
+                 'baseline_start','baseline_end','balance', &
                  'balance_window','low_flow','flow_duration')
               cycle
+            
+            case('boxcox_lambda','transformation')
+              message=trim(message)//'obsolete target setting "'// &
+                      trim(target_keys(j)%key)//'"; use obs_transform and lambda'
+              ierr=20; return
 
             case('gru','hru','reach')
               message=trim(message)//'obsolete spatial selection key: '// &
@@ -1060,23 +1102,64 @@ contains
       endif
 
       ! ---------------------------------------------------------------------------------------------
-      ! Box-Cox exponent: inherit the calibration default, then override locally.
-      ! It is not a sampled model parameter, and is ignored by other transforms.
+      ! Exponent. 
       ! ---------------------------------------------------------------------------------------------
-      calib%targets(i)%boxcox_lambda=calib%boxcox_lambda
-      if(target_table%has_key('boxcox_lambda'))then
-        call get_value(target_table,'boxcox_lambda',calib%targets(i)%boxcox_lambda,stat=istat)
+
+      ! Common exponent for Box-Cox and power.
+      ! Inherit global lambda, with optional target override.
+      calib%targets(i)%lambda=calib%lambda
+      
+      if(target_table%has_key('lambda'))then
+        call get_value(target_table,'lambda', &
+                       calib%targets(i)%lambda,stat=istat)
+      
         if(istat/=0)then
-          message=trim(message)//'invalid boxcox_lambda for calibration target "'// &
-                  trim(calib%targets(i)%name)//'"; expected a real number'
+          message=trim(message)//'invalid lambda for target "'// &
+                  trim(calib%targets(i)%name)//'"'
           ierr=20; return
         endif
       endif
-      if(.not.ieee_is_finite(calib%targets(i)%boxcox_lambda))then
-        message=trim(message)//'boxcox_lambda must be finite for calibration target "'// &
-                trim(calib%targets(i)%name)//'"'
+      
+      if(.not.ieee_is_finite(calib%targets(i)%lambda))then
+        message=trim(message)//'lambda must be finite'
         ierr=20; return
       endif
+      
+      ! Validate transformation and exponent together.
+      select case(trim(calib%targets(i)%obs_transform))
+      
+        case('boxcox','power')
+      
+          if(.not.target_table%has_key('lambda') .and. &
+             .not.subtable%has_key('lambda'))then
+            message=trim(message)//'target "'// &
+                    trim(calib%targets(i)%name)// &
+                    '" requires lambda'
+            ierr=20; return
+          endif
+      
+          if(trim(calib%targets(i)%obs_transform)=='power')then
+            if(calib%targets(i)%lambda==0._rkind)then
+              message=trim(message)//'power lambda must be nonzero'
+              ierr=20; return
+            endif
+          endif
+      
+        case('none','log')
+      
+          if(target_table%has_key('lambda'))then
+            message=trim(message)// &
+                    'lambda is not used with none or log'
+            ierr=20; return
+          endif
+      
+        case default
+      
+          message=trim(message)//'unknown obs_transform "'// &
+                  trim(calib%targets(i)%obs_transform)//'"'
+          ierr=20; return
+      
+      end select
 
       ! ---------------------------------------------------------------------------------------------
       ! Objective weight.
