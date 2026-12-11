@@ -779,7 +779,7 @@ contains
         simScored=valSimAligned
       endif
       call compute_metric(obsScored,simScored,calTarget%metric,calTarget%obs_transform,objective, &
-                          boxcox_lambda=calTarget%boxcox_lambda,err=err,message=cmessage)
+                          lambda=calTarget%lambda,err=err,message=cmessage)
       if(err/=0)then
         message='calibration target "'//trim(calTarget%name)//'": '//trim(cmessage)
         if(err==metric_undefined .and. calTarget%weight==0._rkind)then
@@ -802,7 +802,7 @@ contains
         call write_evaluation(ncid(iLookFREQ%timestep),calTarget%name,config%calib%write_aligned,timeAligned, &
                               timeBoundsAligned,valObsAligned,valSimAligned,nSimAligned,timeObsUnits, &
                               valObsUnits,calTarget%metric,calTarget%obs_transform,objective, &
-                              boxcox_lambda=calTarget%boxcox_lambda,err=err,message=cmessage)
+                              lambda=calTarget%lambda,err=err,message=cmessage)
       
         if(err/=0)then
           message=trim(cmessage)
