@@ -1,0 +1,15 @@
+run_id,profile,profile_value,kge,success,minutes,message
+0_baseline,none,,0.8953965400497423,True,11.6,evaluate_objectives/
+theta_0.35,theta_sat,0.35,0.7895089731333323,True,10.4,evaluate_objectives/
+theta_0.37,theta_sat,0.37,0.8665430129764059,True,10.4,evaluate_objectives/
+theta_0.39,theta_sat,0.39,0.8957298931444074,True,10.4,evaluate_objectives/
+theta_0.42,theta_sat,0.42,0.8424272426075838,True,10.4,evaluate_objectives/
+theta_0.45,theta_sat,0.45,0.7634086660273999,True,11.0,evaluate_objectives/
+theta_0.50,theta_sat,0.5,0.6485019512733184,True,10.0,evaluate_objectives/
+theta_0.55,theta_sat,0.55,0.561677060657831,True,10.1,evaluate_objectives/
+theta_0.65,theta_sat,0.65,0.45306849583623643,True,10.0,evaluate_objectives/
+shape_1.0,routingGammaShape,1.0,0.8992278039465657,True,10.0,evaluate_objectives/
+shape_1.5,routingGammaShape,1.5,0.9005630171762138,True,10.0,evaluate_objectives/
+shape_2.0,routingGammaShape,2.0,0.8955133175753596,True,10.0,evaluate_objectives/
+shape_3.0,routingGammaShape,3.0,0.8804174322173224,True,10.2,evaluate_objectives/
+shape_5.0,routingGammaShape,5.0,0.8513315558239984,True,10.3,evaluate_objectives/

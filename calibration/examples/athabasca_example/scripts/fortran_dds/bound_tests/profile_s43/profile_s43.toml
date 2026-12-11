@@ -1,0 +1,98 @@
+# Parameter profiles around run B's best set (seed 43, KGE 0.897), 11 Dec 2026.
+# Copied from runB_theta/athabasca_template.toml. Uses runB_theta's SUMMA settings (soil table with
+# critSoilTranspire 0.329 for soil classes 2 and 8) so theta_sat 0.35-0.38 passes the check.
+# Changes: case_name filled in; own state/ and output/ folders; theta_sat lower 0.35;
+# routingGammaShape lower 1.0 so the shape profile is inside the bounds. Run with profile_eval.py only.
+
+[simulation]
+case_name        = "athabasca"
+start_time       = "2015-09-01 01:00"
+end_time         = "2019-12-31 23:00"
+time_zone        = "utcTime"
+use_mizuroute    = true
+write_timeseries = false
+
+[summa_files]
+settings_path    = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/fortran_dds_pr671/runB_theta/settings/SUMMA/"
+forcing_path     = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/forcing/"
+state_path       = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/fortran_dds_pr671/profile_s43/state/"
+output_path      = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/fortran_dds_pr671/profile_s43/output/"
+init_condition   = "coldState.nc"
+attributes       = "attributes.nc"
+forcing_list     = "forcingFileList.txt"
+trial_params     = "trialParams.nc"
+decisions        = "modelDecisions.txt"
+output_control   = "outputControl_develop.txt"
+local_parameters = "localParamInfo.txt"
+basin_parameters = "basinParamInfo.txt"
+vegetation_table = "TBL_VEGPARM.TBL"
+soil_table       = "TBL_SOILPARM.TBL"
+general_table    = "TBL_GENPARM.TBL"
+noahmp_table     = "TBL_MPTABLE.TBL"
+
+[observations]
+obs_path      = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/observations/"
+obs_file      = "Athabasca_daily_flow_observations_periodend.nc"
+vname_obsflow = "q_obs"
+
+[calibration]
+algorithm     = "dds"
+metric        = "kge"
+obs_transform = "none"
+n_samples     = 14
+start_date    = "2016-01-01"
+end_date      = "2019-12-31"
+write_aligned = false
+
+[[calibration.target]]
+name          = "outlet_kge"
+variable      = "streamflow"
+spatial_unit  = "reach"
+spatial_id    = 222
+obs_file      = "Athabasca_daily_flow_observations_periodend.nc"
+vname_obs     = "q_obs"
+metric        = "kge"
+obs_transform = "none"
+weight        = 1.0
+
+[calibration.parameters]
+k_soil              = { lower = 1.0e-8,  upper = 1.0e-2, transformation = "log" }
+theta_sat           = { lower = 0.35,    upper = 0.65 }
+aquiferBaseflowExp  = { lower = 1.0,     upper = 5.0 }
+aquiferBaseflowRate = { lower = 1.0e-9,  upper = 1.0e-5 }
+qSurfScale          = { lower = 1.0,     upper = 100.0 }
+summerLAI           = { lower = 0.01,    upper = 10.0 }
+frozenPrecipMultip  = { lower = 0.5,     upper = 2.0 }
+Fcapil              = { lower = 0.005,   upper = 0.2 }
+tempCritRain        = { lower = 272.16,  upper = 274.16 }
+heightCanopyTop     = { lower = 0.05,    upper = 30.0 }
+heightCanopyBottom  = { lower = 0.0,     upper = 5.0 }
+windReductionParam  = { lower = 0.25,    upper = 1.0 }
+vGn_n               = { lower = 1.2,     upper = 4.0 }
+routingGammaScale   = { lower = 1.0,     upper = 1.0e6 }
+routingGammaShape   = { lower = 1.0,     upper = 5.0 }
+
+[[parameter_dependencies.ordered]]
+parameters   = ["heightCanopyBottom", "heightCanopyTop"]
+gap_fraction = 0.0
+
+[mizuRoute]
+namelist_path = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/settings/mizuRoute/"
+namelist_file = "param.nml.default"
+dt            = 3600
+methods       = "3"
+write_qbasin  = false
+write_Qreach  = false
+
+[hydrofabric]
+hfabric_path      = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/settings/mizuRoute/"
+hfabric_file      = "topology.nc"
+dname_hru         = "hru"
+dname_seg         = "seg"
+varname_HRUid     = "hruId"
+varname_segId     = "segId"
+varname_hruSegId  = "hruToSegId"
+varname_downSegId = "downSegId"
+varname_area      = "area"
+varname_slope     = "slope"
+varname_length    = "length"

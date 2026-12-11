@@ -1,0 +1,108 @@
+# RUN B_shape1: run B with routingGammaShape lower bound 1.0 (was 2.0); default start (SUMMA_DDS_DEFAULT_START=1 in the job script). Template for manifest.toml in this folder; do not launch it alone with -c.
+# 3 independent runs (n_runs = 3) use seeds 42, 43, 44 and share output/ (file names carry _run000N).
+# Athabasca (Athabasca_sedi_3): 69 HRUs = 69 GRUs = 69 river segments, outlet segment 222.
+# Converted from fortran_dds/defstart_s42/config.toml + fileManager.txt to the SUMMA develop
+# format after PR #671/#675 (develop 8d15bc36, Nov 12 2026). Everything that used to come from
+# fileManager.txt is now in [simulation] and [summa_files]; no -m is needed.
+#
+# Changes from the October runs:
+#   - param_list and parameter_transformations replaced by [calibration.parameters]
+#   - theta_sat back to the ORIGINAL range: local_parameters points to localParamInfo.txt
+#     (not localParamInfo_fortran.txt) and theta_sat = {} takes its bounds from that file
+#   - new bounds: routingGammaScale <= 1e6, heightCanopyTop <= 30 m, frozenPrecipMultip <= 2
+#   - outlet scored explicitly as reach 222 (before: largest-area reach, with seg_outlet removed)
+
+[simulation]
+case_name        = "{case_name}"
+start_time       = "2015-09-01 01:00"   # the driver spins up 2014-09-01 .. 2015-09-01 first
+end_time         = "2019-12-31 23:00"
+time_zone        = "utcTime"
+use_mizuroute    = true
+write_timeseries = false
+
+[summa_files]
+settings_path    = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/settings/SUMMA/"
+forcing_path     = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/forcing/"
+state_path       = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/fortran_dds_pr671/runB_shape1/state/"
+output_path      = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/fortran_dds_pr671/runB_shape1/output/"
+init_condition   = "coldState.nc"
+attributes       = "attributes.nc"
+forcing_list     = "forcingFileList.txt"
+trial_params     = "trialParams.nc"
+decisions        = "modelDecisions.txt"
+output_control   = "outputControl_develop.txt"
+local_parameters = "localParamInfo.txt"          # original file: original theta_sat range
+basin_parameters = "basinParamInfo.txt"
+vegetation_table = "TBL_VEGPARM.TBL"
+soil_table       = "TBL_SOILPARM.TBL"
+general_table    = "TBL_GENPARM.TBL"
+noahmp_table     = "TBL_MPTABLE.TBL"
+
+[observations]
+obs_path      = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/observations/"
+obs_file      = "Athabasca_daily_flow_observations_periodend.nc"   # period-ending time stamps
+vname_obsflow = "q_obs"
+
+[calibration]
+algorithm     = "dds"
+metric        = "kge"
+obs_transform = "none"
+n_samples     = 5000
+start_date    = "2016-01-01"   # scored period; 2020-01-01 .. 2024-12-31 kept for validation
+end_date      = "2019-12-31"
+write_aligned = false
+
+[[calibration.target]]
+name          = "outlet_kge"
+variable      = "streamflow"
+spatial_unit  = "reach"
+spatial_id    = 222
+obs_file      = "Athabasca_daily_flow_observations_periodend.nc"
+vname_obs     = "q_obs"
+metric        = "kge"
+obs_transform = "none"
+weight        = 1.0
+
+# Same 15 parameters as October. Bounds as in localParamInfo_fortran.txt / basinParamInfo.txt
+# except theta_sat (original range from localParamInfo.txt) and the three new bounds.
+[calibration.parameters]
+k_soil              = { lower = 1.0e-8,  upper = 1.0e-2, transformation = "log" }
+theta_sat           = { lower = 0.39,    upper = 0.65 }    # 0.35-0.38 fails paramCheck (critSoilTranspire)
+aquiferBaseflowExp  = { lower = 1.0,     upper = 5.0 }
+aquiferBaseflowRate = { lower = 1.0e-9,  upper = 1.0e-5 }
+qSurfScale          = { lower = 1.0,     upper = 100.0 }
+summerLAI           = { lower = 0.01,    upper = 10.0 }
+frozenPrecipMultip  = { lower = 0.5,     upper = 2.0 }      # was 5.0
+Fcapil              = { lower = 0.005,   upper = 0.2 }
+tempCritRain        = { lower = 272.16,  upper = 274.16 }
+heightCanopyTop     = { lower = 0.05,    upper = 30.0 }     # was 100 m
+heightCanopyBottom  = { lower = 0.0,     upper = 5.0 }
+windReductionParam  = { lower = 0.25,    upper = 1.0 }
+vGn_n               = { lower = 1.2,     upper = 4.0 }
+routingGammaScale   = { lower = 1.0,     upper = 1.0e6 }    # was 1e5
+routingGammaShape   = { lower = 1.0,     upper = 5.0 }      # was 2.0 (at its lower bound in 11 of 12 DDS runs)
+
+[[parameter_dependencies.ordered]]
+parameters   = ["heightCanopyBottom", "heightCanopyTop"]
+gap_fraction = 0.0
+
+[mizuRoute]
+namelist_path = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/settings/mizuRoute/"
+namelist_file = "param.nml.default"
+dt            = 3600
+methods       = "3"            # KW
+write_qbasin  = false
+write_Qreach  = false
+
+[hydrofabric]
+hfabric_path      = "/anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/settings/mizuRoute/"
+hfabric_file      = "topology.nc"
+dname_hru         = "hru"
+dname_seg         = "seg"
+varname_HRUid     = "hruId"
+varname_segId     = "segId"
+varname_hruSegId  = "hruToSegId"
+varname_downSegId = "downSegId"
+varname_area      = "area"
+varname_slope     = "slope"
+varname_length    = "length"

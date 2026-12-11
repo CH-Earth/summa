@@ -1,0 +1,8 @@
+# RUN B: default start (SUMMA_DDS_DEFAULT_START=1 in the job script)
+# Launch: mpirun ... summa_mizuroute_opt.exe --manifest /anvil/projects/x-ees250064/summa-codes-test/summa-spotpy/my_work_athabasca/fortran_dds_pr671/runB_theta/manifest.toml
+[multi_case]
+experiment     = "pr671_runB_theta"
+template_file  = "athabasca_template.toml"
+case_names     = ["athabasca"]
+n_runs         = 3        # run index 1, 2, 3 -> seeds 42, 43, 44
+cases_per_node = 1        # one run per node: 50 ranks = coordinator + 49 workers, as in October

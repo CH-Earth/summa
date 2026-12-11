@@ -332,3 +332,45 @@ Work since the last push to PR #651 (Oct 1, 2026). Newest last. Each step matche
   settings on the revised ranges.
 - If SCE-UA is repeated: fewer complexes than workers, or a larger budget.
 - Rerun the best sets with time-series output for a KGE breakdown (r, alpha, beta).
+
+Full five-optimiser comparison (Nov 13-Dec 8): DDS, GA, DE, CMA-ES and SCE-UA on the same SUMMA + mizuRoute
+Athabasca setup (15 parameters, KGE 2016-2019 at segment 222, November bounds, 5,000 runs per run, 2-3 seeds
+per scenario, settings 1-3 per algorithm from the shared tracker). DDS is the Fortran DDS in SUMMA develop
+(PR #671/#675); GA (Pymoo), DE (SciPy), CMA-ES and SCE-UA run through Python drivers (DE, CMA-ES and SCE-UA
+through Arman's wrapper); CMA-ES ran on ARC because of an Anvil outage. Mean best KGE of each method's best
+scenario: DDS run B (default start, reject out-of-bound steps) 0.888 (0.880 / 0.897 / 0.887), CMA1 0.881,
+DE1 0.875, GA2 0.871, SCE3 0.850 (SCE-UA still running, due 13-14 Dec). The top four differ by less than the
+seed spread (~0.02). GA2 gave the single best run (0.915), but its other seeds reached 0.869 and 0.828, and
+GA ran on the older SUMMA build. Every default-start DDS run beat every random-start run; reflecting vs
+rejecting out-of-bound steps made no consistent difference.
+
+Contribution: the DE, CMA-ES and SCE-UA runs use Arman's SUMMA Python wrapper and drivers (GitHub: Armanhd, https://github.com/Armanhd/summa/tree/feature/python-wrapper); the scenario settings come from his shared progress tracker. The DDS and GA runs, the bound tests, the profile pilot and the comparison analysis are by Frank Han.
+
+Search behaviour and efficiency (Dec 8): median trial KGE of the best scenarios: CMA1 0.857, DDS B 0.835,
+GA2 0.787, DE1 0.651, SCE3 0.402. DDS and CMA-ES keep most trials near good sets; DE and SCE-UA explore
+widely. DDS (asynchronous) leaves under 1% of workers idle; GA, DE and CMA-ES wait at each generation (7-40%
+idle). Replaying the measured run times on the same 50 workers, generations cost 1.2-2.8x the asynchronous
+wall time. SCE-UA as implemented runs only 2-4 trials at a time, so it takes weeks. To keep end-of-run drain
+under ~5%, give each worker at least ~20 model runs.
+
+Best parameter sets (33 November-bound runs): routingGammaShape sits at its 2.0 lower bound in 21 runs and in
+all 8 best; theta_sat sits at its 0.39 floor in 12 runs (the floor exists because SUMMA rejects theta_sat
+below critSoilTranspire, 0.382-0.383 in 3 HRUs). frozenPrecipMultip is about 0.65 in almost every run
+(possible ERA5 snowfall bias); about six parameters are not identified (equifinality).
+
+Bound tests (Dec 8-10, jobs 22619409 / 22619433; scripts/fortran_dds/bound_tests/): two copies of DDS run B
+with one bound widened, seeds 42-44. routingGammaShape >= 1.0: mean best KGE 0.884 (0.889 / 0.878 / 0.883);
+the shape moved inside its range (1.27-1.68), but routingGammaScale moved to its 1e6 s upper bound instead.
+theta_sat >= 0.35 (with critSoilTranspire lowered to 0.329 for soil classes 2 and 8): mean 0.851
+(0.862 / 0.816 / 0.874), no failed trials; trials in 0.35-0.39 never fitted better than the rest of their
+run, and seed 43 stalled at 0.816. Neither test beats run B (0.888) by more than the seed spread. Both jobs
+ran on whole nodes, so ~60% of the charged cores (about 7,000-7,900 core-hours per job) sat idle; use the
+shared partition next time.
+
+Profile pilot (Dec 11, job 22654010; scripts/fortran_dds/bound_tests/profile_s43/): run B's best set
+(seed 43) with one parameter changed at a time, 14 single runs on 1 core in 2.5 h (~2.5 core-hours). The
+unchanged set reproduces KGE 0.895 (DDS: 0.897). theta_sat: KGE peaks at 0.39 (0.896) and falls on both
+sides (0.790 at 0.35, 0.453 at 0.65). routingGammaShape with the mean routing delay fixed at 9.65 days:
+0.899-0.901 at 1.0-1.5, 0.896 at 2.0, 0.851 at 5.0, so going below the bound gains only ~0.005. Search
+(bound tests) and simulation (profile) agree: the November bounds do not limit the calibration and are kept
+for the comparison. For a later round, search routingGammaScale and aquiferBaseflowRate on a log scale.
