@@ -215,8 +215,9 @@ else()
 
 	# OpenBLAS
 	set(BLA_VENDOR OpenBLAS)
-	find_package(OpenBLAS REQUIRED COMPONENTS serial)
+	find_package(OpenBLAS REQUIRED)
 	list(APPEND EXT_TARGETS OpenBLAS::OpenBLAS)
+	add_compile_definitions(OPENBLAS_ACTIVE) # MPI drivers cap OpenBLAS at one thread per rank
 endif()
 
 # Set compiler flags

@@ -51,7 +51,34 @@ private
 public::getCommandArguments
 public::stop_program
 public::handle_err
+public::limit_blas_threads
 contains
+
+ ! **************************************************************************************************
+ ! limit_blas_threads: one OpenBLAS thread per MPI rank, unless OPENBLAS_NUM_THREADS is set
+ ! **************************************************************************************************
+ subroutine limit_blas_threads(rank)
+ USE, intrinsic :: iso_c_binding, only: c_int
+ USE, intrinsic :: iso_fortran_env, only: output_unit
+ implicit none
+ integer(i4b),intent(in)  :: rank          ! MPI rank; rank 0 logs the thread count
+#ifdef OPENBLAS_ACTIVE
+ interface
+  subroutine openblas_set_num_threads(n) bind(C,name='openblas_set_num_threads')
+   import :: c_int
+   integer(c_int),value :: n
+  end subroutine openblas_set_num_threads
+  function openblas_get_num_threads() bind(C,name='openblas_get_num_threads') result(n)
+   import :: c_int
+   integer(c_int) :: n
+  end function openblas_get_num_threads
+ end interface
+ integer(i4b)             :: env_len,env_stat
+ call get_environment_variable('OPENBLAS_NUM_THREADS',length=env_len,status=env_stat)
+ if(env_stat/=0 .or. env_len==0) call openblas_set_num_threads(1_c_int) ! threaded BLAS on every rank oversubscribes the node
+ if(rank==0) write(output_unit,'(A,I0)') 'OpenBLAS threads per rank: ',openblas_get_num_threads()
+#endif
+ end subroutine limit_blas_threads
 
  ! **************************************************************************************************
  ! * obtain the command line arguments
