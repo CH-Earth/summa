@@ -50,14 +50,14 @@ contains
   ! applied before evaluating the metric.
   ! Optional inputs precede err/message; callers use keyword error arguments.
   ! **************************************************************************************************
-  subroutine compute_metric(obs,sim,metric,transfo,objective,boxcox_lambda,err,message)
+  subroutine compute_metric(obs,sim,metric,transfo,objective,lambda,err,message)
     ! dummies
     real(rkind), intent(in)             :: obs(:)       ! observed streamflow
     real(rkind), intent(in)             :: sim(:)       ! simulated streamflow
     character(*), intent(in)            :: metric       ! objective-function metric
     character(*), intent(in)            :: transfo      ! streamflow transformation
     real(rkind), intent(out)            :: objective    ! objective-function value
-    real(rkind), optional, intent(in)   :: boxcox_lambda ! Box-Cox exponent; default 0.25
+    real(rkind), optional, intent(in)   :: lambda       ! exponent in power and Box-Cox transformation; default 0.25
     integer(i4b), intent(out)           :: err          ! error code
     character(*), intent(out)           :: message      ! error message
     ! locals
@@ -78,7 +78,7 @@ contains
     end select
 
     ! remove missing values and conduct any transformations
-    call prepare_series(obs,sim,obsUse,simUse,transfo,boxcox_lambda=boxcox_lambda,err=err,message=cmessage)
+    call prepare_series(obs,sim,obsUse,simUse,transfo,lambda=lambda,err=err,message=cmessage)
     if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
     ! Check denominators before evaluating efficiencies. Do not turn undefined
@@ -137,14 +137,14 @@ contains
   ! Retain pairs where both observed and simulated streamflow are finite, then
   ! apply the selected transformation to both series.
   ! **************************************************************************************************
-  subroutine prepare_series(obs,sim,obsUse,simUse,transfo,boxcox_lambda,err,message)
+  subroutine prepare_series(obs,sim,obsUse,simUse,transfo,lambda,err,message)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     real(rkind), intent(in)               :: obs(:)
     real(rkind), intent(in)               :: sim(:)
     real(rkind), allocatable, intent(out) :: obsUse(:)
     real(rkind), allocatable, intent(out) :: simUse(:)
     character(*), intent(in)              :: transfo
-    real(rkind), optional, intent(in)     :: boxcox_lambda
+    real(rkind), optional, intent(in)     :: lambda
     integer(i4b), intent(out)             :: err
     character(*), intent(out)             :: message
     logical, allocatable :: valid(:)
@@ -169,7 +169,7 @@ contains
 
     ! Validate the transformation even for an empty series. Invalid configuration
     ! must never be hidden by the diagnostic-only handling of undefined metrics.
-    call apply_transformation(obsUse,simUse,transfo,boxcox_lambda=boxcox_lambda,err=err,message=message)
+    call apply_transformation(obsUse,simUse,transfo,lambda=lambda,err=err,message=message)
     if(err/=0) return
     if(n==0)then
       message='prepare_series/no valid observation-simulation pairs'
@@ -187,95 +187,136 @@ contains
   !             lambda = 0 is log(Q), NOT the separate log(Q + epsilon) transform
   !   numeric : power transformation, where the character string contains the exponent
   ! **************************************************************************************************
-  subroutine apply_transformation(obs,sim,transfo,boxcox_lambda,err,message)
+  subroutine apply_transformation(obs,sim,transfo,lambda,err,message)
     real(rkind), intent(inout) :: obs(:)
     real(rkind), intent(inout) :: sim(:)
     character(*), intent(in)   :: transfo
-    real(rkind), optional, intent(in) :: boxcox_lambda
+    real(rkind), optional, intent(in) :: lambda
     integer(i4b), intent(out)  :: err
     character(*), intent(out) :: message
-    real(rkind) :: eps,transfoVal,lambda
-    integer(i4b) :: i,ioStat
+    real(rkind) :: eps
+    integer(i4b) :: i
     logical :: integerPower
 
     err=0
     message='apply_transformation/'
-    transfoVal=0._rkind
+
+    ! ----- validate configuration ----
 
     select case(trim(transfo))
-      case ('none','log')
-      case ('boxcox')
-        lambda=0.25_rkind
-        if(present(boxcox_lambda)) lambda=boxcox_lambda
+    
+      case('none','log')
+        ! No exponent required.
+    
+      case('boxcox','power')
+    
+        if(.not.present(lambda))then
+          message=trim(message)//'transformation requires lambda'
+          err=20; return
+        endif
+    
         if(.not.ieee_is_finite(lambda))then
-          message=trim(message)//'Box-Cox exponent must be finite'
+          message=trim(message)//'lambda must be finite'
           err=20; return
         endif
+    
+        if(trim(transfo)=='power' .and. lambda==0._rkind)then
+          message=trim(message)//'power lambda must be nonzero'
+          err=20; return
+        endif
+    
       case default
-        read(transfo,*,iostat=ioStat) transfoVal
-        if(ioStat/=0)then
-          message=trim(message)//'unknown transformation "'//trim(transfo)//'"'
-          err=20; return
-        endif
-        if(.not.ieee_is_finite(transfoVal))then
-          message=trim(message)//'power exponent must be finite'
-          err=20; return
-        endif
+    
+        message=trim(message)//'unknown obs_transform "'//trim(transfo)//'"'
+        err=20; return
+    
     end select
-    if(size(obs)==0 .or. trim(transfo)=='none') return
+    
+    ! ----- apply transformation ----
 
-    if(trim(transfo)=='log')then
-      eps=sum(obs)/(100*size(obs))
-      if(any(eps+obs<=0._rkind) .or. any(eps+sim<=0._rkind))then
-        message=trim(message)//'log transformation requires positive Q + epsilon'
-        err=metric_undefined; return
-      endif
-      do i=1,size(obs)
-        obs(i)=log(eps+obs(i))
-        sim(i)=log(eps+sim(i))
-      enddo
+    ! Configuration has been validated; an empty series needs no transformation.
+    if(size(obs)==0) return
 
-    else if(trim(transfo)=='boxcox')then
-      if(any(obs<0._rkind) .or. any(sim<0._rkind))then
-        message=trim(message)//'Box-Cox transformation requires nonnegative values'
-        err=metric_undefined; return
-      endif
-      if(lambda<=0._rkind)then
-        if(any(obs==0._rkind) .or. any(sim==0._rkind))then
-          message=trim(message)//'Box-Cox requires strictly positive values when lambda <= 0'
+    select case(trim(transfo))
+    
+      case('none')
+        ! No transformation.
+    
+      case('log')
+        eps=sum(obs)/(100*size(obs))
+    
+        if(any(eps+obs<=0._rkind) .or. any(eps+sim<=0._rkind))then
+          message=trim(message)//'log transformation requires positive Q + epsilon'
           err=metric_undefined; return
         endif
-      endif
-      do i=1,size(obs)
-        obs(i)=boxcox_value(obs(i),lambda)
-        sim(i)=boxcox_value(sim(i),lambda)
-      enddo
-
-    else
-      eps=0._rkind
-      if(transfoVal<0._rkind) eps=sum(obs)/(100*size(obs))
-      integerPower=(transfoVal==anint(transfoVal))
-      if(.not.integerPower)then
-        if(any(eps+obs<0._rkind) .or. any(eps+sim<0._rkind))then
-          message=trim(message)//'fractional power requires nonnegative arguments'
+    
+        do i=1,size(obs)
+          obs(i)=log(eps+obs(i))
+          sim(i)=log(eps+sim(i))
+        enddo
+    
+      case('boxcox')
+        if(any(obs<0._rkind) .or. any(sim<0._rkind))then
+          message=trim(message)//'Box-Cox transformation requires nonnegative values'
           err=metric_undefined; return
         endif
-      endif
-      if(transfoVal<0._rkind)then
-        if(any(eps+obs==0._rkind) .or. any(eps+sim==0._rkind))then
-          message=trim(message)//'negative power is undefined at zero'
-          err=metric_undefined; return
+    
+        if(lambda<=0._rkind)then
+          if(any(obs==0._rkind) .or. any(sim==0._rkind))then
+            message=trim(message)// &
+                    'Box-Cox requires strictly positive values when lambda <= 0'
+            err=metric_undefined; return
+          endif
         endif
-      endif
-      do i=1,size(obs)
-        obs(i)=(eps+obs(i))**transfoVal
-        sim(i)=(eps+sim(i))**transfoVal
-      enddo
-    endif
+    
+        do i=1,size(obs)
+          obs(i)=boxcox_value(obs(i),lambda)
+          sim(i)=boxcox_value(sim(i),lambda)
+        enddo
+    
+      case('power')
+        eps=0._rkind
+    
+        ! Offset required for negative powers to handle zero flows.
+        if(lambda<0._rkind)then
+          eps=sum(obs)/(100*size(obs))
+        endif
+    
+        integerPower=(lambda==anint(lambda))
+    
+        if(.not.integerPower)then
+          if(any(eps+obs<0._rkind) .or. any(eps+sim<0._rkind))then
+            message=trim(message)//'fractional power requires nonnegative arguments'
+            err=metric_undefined; return
+          endif
+        endif
+    
+        if(lambda<0._rkind)then
+          if(any(eps+obs==0._rkind) .or. any(eps+sim==0._rkind))then
+            message=trim(message)//'negative power is undefined at zero'
+            err=metric_undefined; return
+          endif
+        endif
+    
+        do i=1,size(obs)
+          obs(i)=(eps+obs(i))**lambda
+          sim(i)=(eps+sim(i))**lambda
+        enddo
+    
+      case default
+        message=trim(message)//'unknown transformation "'//trim(transfo)//'"'
+        err=20; return
+    
+    end select
 
-    if(.not.all(ieee_is_finite(obs)) .or. .not.all(ieee_is_finite(sim)))then
+    ! ----- final checks -----
+
+    if(.not.all(ieee_is_finite(obs)) .or. &
+       .not.all(ieee_is_finite(sim)))then
+    
       message=trim(message)//'transformation produced a non-finite value'
-      err=metric_undefined
+      err=metric_undefined; return
+    
     endif
 
   end subroutine apply_transformation

@@ -310,7 +310,7 @@ AFTER tag of v4.0.0-exp-Sundials
 -72) Exfiltrate the surplus a nearly full soil column cannot store, whatever face it arrived through, commit a7126fbc Sep 24, 2026
      exfilDrive = totalColumnInflow + (iLayerLiqFluxSoil(0) - iLayerLiqFluxSoil(nSoil)) - totalColumnOutflow, was lateral only.
      Closes the debris-column water balance; a qTopmodl upland is unchanged in practice, its exfiltration identically zero either way, since the relief opens only below 2 mm available storage.
-     Exfiltration is the inflow a full column rejects, drawn from each layer in proportion to its inflow (infiltration to the top, aquifer upflow to the bottom), not all from the top layer, commits d2aadec7 Dec 10 and facf8af4 Dec 14, 2026
+     Exfiltration drawn from the layers that gain water in proportion to their net gain, not from the top layer, which an ice-filled top cannot supply from below, commit d2aadec7 Dec 11, 2026
 -73) Root density normalisation only trims an excess, no longer fills a deficit, commit 0dd366a3 Sep 25, 2026
      scalarAquiferRootFrac was forced to zero, so bigAquifer's aquifer transpiration was unreachable for bigBuckt too.
  74) aquiferIni=emptyStart empties the aquifer on a cold start only, stamping aqEmptyStarted=1 on every restart file, commit c350f6f2 Sep 25, 2026

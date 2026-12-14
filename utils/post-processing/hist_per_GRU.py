@@ -265,7 +265,7 @@ def run_loop(i,var,mx,rep,stat):
             s = summa[m][var].sel(stat=stat0)
             if do_rel and var != 'wallClockTime': s = s/s_rel
             if stat == 'maxe': s = np.fabs(s) # make absolute value norm
-            mx = mx = max(np.nanpercentile(s, 99.9), mx) #max(s.max(),mx)
+            mx = max(np.nanpercentile(s, 99.9), mx) #max(s.max(),mx)
             if stat == 'kgem': mn = min(s.min(),mn)
 
     # Data
