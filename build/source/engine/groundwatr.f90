@@ -517,8 +517,10 @@ subroutine computBaseflow(&
     ! compute the total baseflow
     qbTotal = sum(mLayerBaseflow)
 
-    ! exfiltration leaves the column through the top layer but is drawn from the layers that gain water, since an ice-filled layer above cannot pass it up
-    wExfil(1:nSoil) = max(0._rkind, -mLayerBaseflow(1:nSoil))
+    ! exfiltration is the inflow a full column rejects, so it is drawn from each layer in proportion to what arrives there
+    wExfil(1:nSoil) = mLayerColumnInflow(1:nSoil)/area
+    wExfil(1)       = wExfil(1) + max(0._rkind, iLayerLiqFluxSoil(0))
+    wExfil(nSoil)   = wExfil(nSoil) + max(0._rkind, -iLayerLiqFluxSoil(nSoil))
     if (sum(wExfil(1:nSoil)) > tiny(1._rkind)) then
       wExfil(1:nSoil) = wExfil(1:nSoil)/sum(wExfil(1:nSoil))
     else
