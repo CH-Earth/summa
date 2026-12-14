@@ -55,13 +55,13 @@ public::limit_blas_threads
 contains
 
  ! **************************************************************************************************
- ! limit_blas_threads: one OpenBLAS thread per MPI rank, unless OPENBLAS_NUM_THREADS is set
+ ! limit_blas_threads: one BLAS thread per MPI rank, unless OPENBLAS_NUM_THREADS or OMP_NUM_THREADS is set
  ! **************************************************************************************************
  subroutine limit_blas_threads(rank)
  USE, intrinsic :: iso_c_binding, only: c_int
  USE, intrinsic :: iso_fortran_env, only: output_unit
  implicit none
- integer(i4b),intent(in)  :: rank          ! MPI rank; rank 0 logs the thread count
+ integer(i4b),intent(in)  :: rank          ! MPI rank; rank 0 logs the thread counts
 #ifdef OPENBLAS_ACTIVE
  interface
   subroutine openblas_set_num_threads(n) bind(C,name='openblas_set_num_threads')
@@ -72,13 +72,35 @@ contains
    import :: c_int
    integer(c_int) :: n
   end function openblas_get_num_threads
+#ifdef OPENMP_RUNTIME_ACTIVE
+  subroutine omp_set_num_threads(n) bind(C,name='omp_set_num_threads')
+   import :: c_int
+   integer(c_int),value :: n
+  end subroutine omp_set_num_threads
+  function omp_get_max_threads() bind(C,name='omp_get_max_threads') result(n)
+   import :: c_int
+   integer(c_int) :: n
+  end function omp_get_max_threads
+#endif
  end interface
- integer(i4b)             :: env_len,env_stat
- call get_environment_variable('OPENBLAS_NUM_THREADS',length=env_len,status=env_stat)
- if(env_stat/=0 .or. env_len==0) call openblas_set_num_threads(1_c_int) ! threaded BLAS on every rank oversubscribes the node
+ if(.not.env_is_set('OPENBLAS_NUM_THREADS')) call openblas_set_num_threads(1_c_int) ! threaded BLAS on every rank oversubscribes the node
+#ifdef OPENMP_RUNTIME_ACTIVE
+ if(.not.env_is_set('OMP_NUM_THREADS')) call omp_set_num_threads(1_c_int) ! an OpenMP OpenBLAS resets itself to this on each call
+ if(rank==0) write(output_unit,'(A,I0,A,I0)') 'OpenBLAS threads per rank: ',openblas_get_num_threads(),', OpenMP: ',omp_get_max_threads()
+#else
  if(rank==0) write(output_unit,'(A,I0)') 'OpenBLAS threads per rank: ',openblas_get_num_threads()
 #endif
+#endif
  end subroutine limit_blas_threads
+
+ ! env_is_set: true if the environment variable is set and not empty
+ logical function env_is_set(name)
+ implicit none
+ character(*),intent(in) :: name
+ integer(i4b)            :: env_len,env_stat
+ call get_environment_variable(name,length=env_len,status=env_stat)
+ env_is_set = (env_stat==0 .and. env_len>0)
+ end function env_is_set
 
  ! **************************************************************************************************
  ! * obtain the command line arguments
