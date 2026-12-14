@@ -134,6 +134,7 @@ integer(i4b),parameter,public :: Yen1965              = 271    ! Yen (1965)
 integer(i4b),parameter,public :: Mellor1977           = 272    ! Mellor (1977)
 integer(i4b),parameter,public :: Jordan1991           = 273    ! Jordan (1991)
 integer(i4b),parameter,public :: Smirnova2000         = 274    ! Smirnova et al. (2000)
+integer(i4b),parameter,public :: Sturm1997            = 275    ! Sturm et al. (1997)
 ! look-up values for the choice of thermal conductivityi representation for soil
 integer(i4b),parameter,public :: funcSoilWet          = 281    ! function of soil wetness
 integer(i4b),parameter,public :: mixConstit           = 282    ! mixture of constituents
@@ -641,6 +642,7 @@ subroutine mDecisions(err,message)
     case('melr1977'); model_decisions(iLookDECISIONS%thCondSnow)%iDecision = Mellor1977          ! Mellor (1977)
     case('jrdn1991'); model_decisions(iLookDECISIONS%thCondSnow)%iDecision = Jordan1991          ! Jordan (1991)
     case('smnv2000'); model_decisions(iLookDECISIONS%thCondSnow)%iDecision = Smirnova2000        ! Smirnova et al. (2000)
+    case('strm1997'); model_decisions(iLookDECISIONS%thCondSnow)%iDecision = Sturm1997           ! Sturm et al. (1997)
     case default
       err=10; message=trim(message)//"unknown option for thermal conductivity of snow [option="//trim(model_decisions(iLookDECISIONS%thCondSnow)%cDecision)//"]"; return
   end select

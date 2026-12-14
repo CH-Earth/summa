@@ -440,6 +440,9 @@ subroutine enthalpy2T_snLaGlWat(Hy,BulkDenWater,fc_param,Tk,do_snow,snowTab,err,
     ind = 2  ! index for ice lookup table
   end if
  
+  ! at or above the top of the look-up table all water is liquid, so the temperature follows directly
+  if(H_spec >= snowTab%H(nlook,ind))then; Tk = Tfreeze + H_spec/Cp_water; return; end if
+
   ! ***** get initial guess and derivative assuming all water is frozen
   if(H_spec<snowTab%H(1,ind))then ! process cases below the limit of the look-up table
     ! get temperature guess
@@ -458,11 +461,8 @@ subroutine enthalpy2T_snLaGlWat(Hy,BulkDenWater,fc_param,Tk,do_snow,snowTab,err,
     H_incr = snowTab%H(2,ind) - snowTab%H(1,ind)
     ! get position in lookup table
     i0 = ceiling( (H_spec - snowTab%H(1,ind)) / H_incr, kind(i4b) )
-    ! check found the appropriate value in the look-up table
-    if(H_spec < snowTab%H(i0,ind) .or. H_spec > snowTab%H(i0+1,ind) .or. &
-       i0 < 1 .or. i0+1 > nlook)then
-     err=10; message=trim(message)//'problem finding appropriate value in lookup table'; return
-    end if
+    ! a value on a table node can fall a rounding error outside its cell, which the iteration below absorbs
+    i0 = max(1_i4b, min(nlook-1_i4b, i0))
     ! get temperature guess
     Tg0 = snowTab%T(i0,ind)
     Tg1 = snowTab%T(i0+1,ind)

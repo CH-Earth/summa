@@ -264,6 +264,7 @@ MODULE globalData
   integer(i4b),save,public                         :: nHRUfile                          ! number of HRUs in the file
   integer(i4b),save,public                         :: urbanVegCategory                  ! vegetation category for urban areas
   logical(lgt),save,public                         :: globalPrintFlag=.false.           ! flag to compute the Jacobian, residual, and step progress
+  logical(lgt),save,public                         :: printCascadeNotes=.false.         ! flag to print the notes on HRUs draining out of a GRU
   integer(i4b),save,public                         :: chunksize=1024                    ! chunk size for the netcdf read/write
   integer(i4b),save,public                         :: outputPrecision=nf90_double       ! variable type
   integer(i4b),save,public                         :: outputCompressionLevel=4          ! output netcdf file deflate level: 0-9. 0 is no compression.

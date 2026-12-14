@@ -31,6 +31,7 @@ USE multiconst,only: Tfreeze            ! freezing point of pure water (K)
 ! constants
 USE globalData,only: yes,no             ! .true. and .false.
 USE globalData,only: data_step          ! length of data step (s)
+USE globalData,only: printCascadeNotes  ! flag to print the notes on HRUs draining out of a GRU
 
 ! define data types
 USE data_types,only:&
@@ -353,7 +354,7 @@ subroutine run_oneGRU(&
       ' HRUs drain to a HIGHER HRU (first is local HRU ', ixInverted, &
       '); check downHRUindex and elevation in the attributes file'
   endif
-  if(nOutlet + nDangling > 1)then
+  if(printCascadeNotes .and. nOutlet + nDangling > 1)then
     write(*,'(a,i0,a,i0,a)') 'run_oneGRU: NOTE - GRU ', gruInfo%gru_id, ' has ', nOutlet + nDangling, &
       ' HRUs draining out of the GRU rather than to a downslope HRU'
   endif

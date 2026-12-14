@@ -36,6 +36,7 @@ program summa_driver_mpi
   ! subroutines and functions: SUMMA
   USE summa_simulation, only: run_simulation                  ! run a model simulation
   USE summa_util,       only: handle_err, stop_program        ! error handling
+  USE summa_util,       only: limit_blas_threads              ! one BLAS thread per rank
 
   implicit none
 
@@ -67,6 +68,7 @@ program summa_driver_mpi
   if(mpi_err/=MPI_SUCCESS)then
     call abort_mpi(domain_parallel%rank,trim(mpi_message))
   endif
+  call limit_blas_threads(domain_parallel%rank)
 
   ! run a single model instance
   instance_parallel%comm=MPI_COMM_SELF

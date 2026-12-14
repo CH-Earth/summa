@@ -49,6 +49,7 @@ USE mDecisions_module,only:      &
  Mellor1977,                     & ! Mellor (1977)
  Jordan1991,                     & ! Jordan (1991)
  Smirnova2000,                   & ! Smirnova et al. (2000)
+ Sturm1997,                      & ! Sturm et al. (1997)
  ! look-up values for choice of thermal conductivity representation for soil
  funcSoilWet,                    & ! function of soil wetness
  mixConstit,                     & ! mixture of constituents
@@ -359,6 +360,7 @@ subroutine thermConductivity(&
   real(rkind)                          :: dkerstenNum_dWat         ! derivative in Kersten number w.r.t. soil water state variable
   real(rkind)                          :: dVolFracLiq_dWat         ! derivative in vol fraction of liquid w.r.t. water state variable
   real(rkind)                          :: dVolFracIce_dWat         ! derivative in vol fraction of ice w.r.t. water state variable
+  real(rkind)                          :: dk_dDen                  ! derivative of snow conductivity with ice density (W m2 K-1 kg-1)
   real(rkind)                          :: dVolFracLiq_dTk          ! derivative in vol fraction of liquid w.r.t. temperature
   real(rkind)                          :: dVolFracIce_dTk          ! derivative in vol fraction of ice w.r.t. temperature
   ! local variables to reproduce the thermal conductivity of Hansson et al. VZJ 2005
@@ -542,9 +544,12 @@ subroutine thermConductivity(&
           else
             call tcond_snow(mLayerVolFracIce(iLayer)*iden_ice,  & ! input: snow density (kg m-3)
                             mLayerThermalC(iLayer),             & ! output: thermal conductivity (W m-1 K-1)
-                            err,cmessage)                         ! output: error control
+                            err,cmessage,dThermlcond_dDen=dk_dDen) ! output: error control, derivative with density
             if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
             select case(ixThCondSnow)
+              case(Sturm1997)
+                dThermalC_dWat(iLayer) = dk_dDen * iden_ice * dVolFracIce_dWat
+                dThermalC_dNrg(iLayer) = dk_dDen * iden_ice * dVolFracIce_dTk
               case(Yen1965)
                 dThermalC_dWat(iLayer) = 2._rkind * 3.217d-6 * mLayerVolFracIce(iLayer) * iden_ice**2_i4b * dVolFracIce_dWat
                 dThermalC_dNrg(iLayer) = 2._rkind * 3.217d-6 * mLayerVolFracIce(iLayer) * iden_ice**2_i4b * dVolFracIce_dTk

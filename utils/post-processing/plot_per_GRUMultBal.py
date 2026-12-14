@@ -26,7 +26,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import copy
 import pyproj
-import fiona
 import geopandas as gpd
 import pandas as pd
 
@@ -40,6 +39,7 @@ fix_hruid = True # true is only have hru index for hru, false is have hruid for 
 if run_local: 
     stat = 'mean'
     viz_dir = Path('/Users/amedin/Research/USask/test_py/statistics_en')
+    viz_dir_settings = Path('/Users/amedin/Research/USask/test_py/settings')
 else:
     import sys
     stat = sys.argv[1]
@@ -130,17 +130,31 @@ if run_local:
     plot_lakes = False
     plot_rivers = False
 
-    # Create a mock DataFrame
+    # No shapefile locally: plot each HRU as a point at its attributes lat/lon (missing HRUs have no point)
     from shapely.geometry import Point
-
-    s = summa[method_name[0]][plot_vars_computed[0]].sel(stat=stat)
-    mock_data = {
-        'hm_hruid': s.hru.values[range(100)],  # Example HRU IDs
-        'geometry': [Point(x, y) for x, y in zip(range(100), range(100))]  # Simple geometries
+    attr_file = xr.open_dataset(viz_dir_settings/'attributes.nc')
+    hruid_all = attr_file['hruId'].values
+    for m in method_name:
+        summa[m]['hru'] = hruid_all[summa[m]['hru'].values - 1] # hru is 1-based index into hruId
+    buf_deg = 0.5 # buffer each point into a small circle (degrees, before projecting) so it is visible like a polygon
+    local_frac = 0.01 # plot only this fraction of the HRUs locally to be fast (random, fixed seed)
+    local_min = 6000 # but never fewer than this many HRUs (1% domain) (small test domains are plotted in full)
+    has_data = np.where(np.isin(hruid_all, summa[method_name[0]].hru.values))[0] # only HRUs that have statistics
+    n_all = len(has_data)
+    n_keep = min(n_all, max(round(local_frac*n_all), local_min))
+    keep = np.sort(np.random.default_rng(0).choice(has_data, n_keep, replace=False))
+    lon_keep = attr_file['longitude'].values[keep]
+    lat_keep = attr_file['latitude'].values[keep]
+    pts_data = {
+        'hm_hruid': hruid_all[keep],
+        'geometry': [Point(x, y).buffer(buf_deg) for x, y in zip(lon_keep, lat_keep)]
     }
-    bas_albers = gpd.GeoDataFrame(mock_data, geometry='geometry')    
-    hm_hruid = 'hm_hruid'  # Correctly define the variable name in the shapefile
-    xmin, ymin, xmax, ymax = bas_albers.total_bounds
+    bas_albers = gpd.GeoDataFrame(pts_data, geometry='geometry', crs='EPSG:4326').to_crs('ESRI:102008') # Albers, same shape as the cluster plot
+    hm_hruid = 'hm_hruid'
+    # frame the plot with the extent of the whole domain (all HRUs in attributes), so the map is the same shape as the cluster plot
+    ax_all, ay_all = pyproj.Transformer.from_crs('EPSG:4326', 'ESRI:102008', always_xy=True).transform(attr_file['longitude'].values, attr_file['latitude'].values)
+    pad = 0.5*buf_deg*111e3 # about the point radius in m
+    xmin, xmax, ymin, ymax = np.min(ax_all)-pad, np.max(ax_all)+pad, np.min(ay_all)-pad, np.max(ay_all)+pad
 
 else:
     # Get the albers shapes
@@ -229,7 +243,7 @@ if plot_lakes:
 def run_loop(j,var,the_max,stat,row_fill):
     stat0 = stat
 
-    my_cmap = copy.copy(matplotlib.cm.get_cmap('inferno_r')) # copy the default cmap
+    my_cmap = copy.copy(matplotlib.colormaps['inferno_r']) # copy the default cmap
     my_cmap.set_bad(color='white') #nan color white
     vmin,vmax = the_max*1e-9, the_max
     if any(substring in var for substring in ['VegNrg', 'SnowNrg', 'SoilNrg']):
@@ -306,6 +320,13 @@ else:
     maxes2 = [maxes[i] for i in use_vars] # dummy, not used
 maxes = [maxes[i] for i in use_vars]
 method_name = [method_name[i] for i in use_meth]
+if run_local: # colorbar maxes from the 90% quantile of the plotted values (pooled over methods)
+    def quantile_max(var, stat_name, default, q=0.9):
+        if var not in plot_vars_computed: return default
+        return float(np.nanquantile(np.concatenate([bas_albers[var+m+stat_name].values for m in method_name]), q))
+    maxes  = [quantile_max(v, stat, d) for v,d in zip(plot_vars, maxes)]
+    if two_stat: maxes2 = [quantile_max(v, 'amax', d) for v,d in zip(plot_vars, maxes2)]
+    print('90% quantile maxes:', maxes, maxes2)
 
 if one_plot:
     if two_stat:

@@ -36,6 +36,7 @@ USE globalData,only:noNewFiles,newFileEveryOct1
 
 ! global data
 USE globalData, only: iulog              ! I/O unit for logging messages
+USE globalData, only: printCascadeNotes  ! flag to print the notes on HRUs draining out of a GRU
 USE globalData, only: integerMissing     ! missing integer value
 USE globalData, only: realMissing        ! missing double precision value
 
@@ -50,7 +51,56 @@ private
 public::getCommandArguments
 public::stop_program
 public::handle_err
+public::limit_blas_threads
 contains
+
+ ! **************************************************************************************************
+ ! limit_blas_threads: one BLAS thread per MPI rank, unless OPENBLAS_NUM_THREADS or OMP_NUM_THREADS is set
+ ! **************************************************************************************************
+ subroutine limit_blas_threads(rank)
+ USE, intrinsic :: iso_c_binding, only: c_int
+ USE, intrinsic :: iso_fortran_env, only: output_unit
+ implicit none
+ integer(i4b),intent(in)  :: rank          ! MPI rank; rank 0 logs the thread counts
+#ifdef OPENBLAS_ACTIVE
+ interface
+  subroutine openblas_set_num_threads(n) bind(C,name='openblas_set_num_threads')
+   import :: c_int
+   integer(c_int),value :: n
+  end subroutine openblas_set_num_threads
+  function openblas_get_num_threads() bind(C,name='openblas_get_num_threads') result(n)
+   import :: c_int
+   integer(c_int) :: n
+  end function openblas_get_num_threads
+#ifdef OPENMP_RUNTIME_ACTIVE
+  subroutine omp_set_num_threads(n) bind(C,name='omp_set_num_threads')
+   import :: c_int
+   integer(c_int),value :: n
+  end subroutine omp_set_num_threads
+  function omp_get_max_threads() bind(C,name='omp_get_max_threads') result(n)
+   import :: c_int
+   integer(c_int) :: n
+  end function omp_get_max_threads
+#endif
+ end interface
+ if(.not.env_is_set('OPENBLAS_NUM_THREADS')) call openblas_set_num_threads(1_c_int) ! threaded BLAS on every rank oversubscribes the node
+#ifdef OPENMP_RUNTIME_ACTIVE
+ if(.not.env_is_set('OMP_NUM_THREADS')) call omp_set_num_threads(1_c_int) ! an OpenMP OpenBLAS resets itself to this on each call
+ if(rank==0) write(output_unit,'(A,I0,A,I0)') 'OpenBLAS threads per rank: ',openblas_get_num_threads(),', OpenMP: ',omp_get_max_threads()
+#else
+ if(rank==0) write(output_unit,'(A,I0)') 'OpenBLAS threads per rank: ',openblas_get_num_threads()
+#endif
+#endif
+ end subroutine limit_blas_threads
+
+ ! env_is_set: true if the environment variable is set and not empty
+ logical function env_is_set(name)
+ implicit none
+ character(*),intent(in) :: name
+ integer(i4b)            :: env_len,env_stat
+ call get_environment_variable(name,length=env_len,status=env_stat)
+ env_is_set = (env_stat==0 .and. env_len>0)
+ end function env_is_set
 
  ! **************************************************************************************************
  ! * obtain the command line arguments
@@ -162,6 +212,10 @@ contains
       opts%home_path = trim(v)
       write(iulog,*) "home_path is '"//trim(opts%home_path)//"'."
       i = i + 2
+
+    case ('--print-cascade')
+      printCascadeNotes = .true.
+      i = i + 1
 
     case ('--persistent-output')
       call require_next(i, n_arg, a, v, err, cmessage)
@@ -571,6 +625,7 @@ contains
  print "(A)",  '                      - TOML values take precedence over corresponding control-file values'
  print "(A)",  '                      - Coupled mizuRoute requires a TOML configuration file'
  print "(A)",  ' --home              Override the home path defined in the TOML configuration'
+ print "(A)",  ' --print-cascade     Print a note for each GRU with several HRUs draining out of it'
  print "(A)",  ' --persistent-output Copy completed calibration output to this directory'
  print "(A)",  ' -n --newFile        Define frequency [noNewFiles,newFileEveryOct1] of new output files'
  print "(A)",  ' -s --suffix         Add fileSuffix to the output files'

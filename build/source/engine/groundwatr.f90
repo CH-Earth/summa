@@ -322,6 +322,7 @@ subroutine computBaseflow(&
   ! local variables for the derivatives
   real(rkind),allocatable,save       :: dBaseflow_dVolLiq(:,:) ! derivative in baseflow w.r.t. volumetric liquid water content (s-1)
   real(rkind)                        :: qbTotal               ! total baseflow (m s-1)
+  real(rkind)                        :: wExfil(nSoil)         ! share of the exfiltration drawn from each layer (-)
   real(rkind)                        :: exfilDrive            ! surplus the column cannot store, which it must return (m s-1)
   real(rkind)                        :: length2area           ! ratio of hillslope width to hillslope area (m m-2)
   real(rkind),allocatable,save       :: depth2capacity(:)     ! ratio of layer depth to total subsurface storage capacity (-)
@@ -516,9 +517,17 @@ subroutine computBaseflow(&
     ! compute the total baseflow
     qbTotal = sum(mLayerBaseflow)
 
-    ! add exfiltration to the baseflow flux at the top layer
-    mLayerBaseflow(1)      = mLayerBaseflow(1) + scalarExfiltration
-    mLayerColumnOutflow(1) = mLayerColumnOutflow(1) + scalarExfiltration*area
+    ! exfiltration is the inflow a full column rejects, so it is drawn from each layer in proportion to what arrives there
+    wExfil(1:nSoil) = mLayerColumnInflow(1:nSoil)/area
+    wExfil(1)       = wExfil(1) + max(0._rkind, iLayerLiqFluxSoil(0))
+    wExfil(nSoil)   = wExfil(nSoil) + max(0._rkind, -iLayerLiqFluxSoil(nSoil))
+    if (sum(wExfil(1:nSoil)) > tiny(1._rkind)) then
+      wExfil(1:nSoil) = wExfil(1:nSoil)/sum(wExfil(1:nSoil))
+    else
+      wExfil(1:nSoil) = 0._rkind; wExfil(1) = 1._rkind
+    end if
+    mLayerBaseflow(1:nSoil) = mLayerBaseflow(1:nSoil) + wExfil(1:nSoil)*scalarExfiltration
+    mLayerColumnOutflow(1)  = mLayerColumnOutflow(1) + scalarExfiltration*area
 
     ! ***********************************************************************************************************************
     ! (2) compute the derivative in the baseflow flux w.r.t. volumetric liquid water content (m s-1)
@@ -579,8 +588,10 @@ subroutine computBaseflow(&
       end do  ! end looping through soil layers
       dExfiltrate_dWat(nSoil) = dExfiltrate_dWat(nSoil) - logF*dqBot_dHydState ! water leaving the base is not surplus
       dExfiltrate_dTk(nSoil)  = dExfiltrate_dTk(nSoil)  - logF*dqBot_dNrgState
-      dBaseflow_dWat(1,1:nSoil) = dBaseflow_dWat(1,1:nSoil) + dExfiltrate_dWat(1:nSoil)
-      dBaseflow_dTk(1,1:nSoil) = dBaseflow_dTk(1,1:nSoil) + dExfiltrate_dTk(1:nSoil)
+      do iLayer=1,nSoil
+        dBaseflow_dWat(iLayer,1:nSoil) = dBaseflow_dWat(iLayer,1:nSoil) + wExfil(iLayer)*dExfiltrate_dWat(1:nSoil)
+        dBaseflow_dTk(iLayer,1:nSoil)  = dBaseflow_dTk(iLayer,1:nSoil)  + wExfil(iLayer)*dExfiltrate_dTk(1:nSoil)
+      end do
     end if
 
   end associate ! end association to data in structures
