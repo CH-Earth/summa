@@ -137,8 +137,8 @@ CONTAINS
     !        --> users can modify the hard-coded parameter "maxUpstreamFile" if desired
     if(tot_upstream > maxUpstreamFile) tot_upstream=0
 
-    ! only write if model instance rank is zero
-    if (instance_rank == 0)then
+    ! only write if model instance rank is zero, and only to a file the user named (else it was 'empty' in the shared input directory)
+    if (instance_rank == 0 .and. trim(fname_ntopNew) /= charMissing)then
       call writeData(trim(ancil_dir)//trim(fname_ntopNew), & ! input: file name
                      tot_hru,       & ! input: total number of all the upstream hrus for all stream segments
                      tot_upseg,     & ! input: total number of immediate upstream segments for all  stream segments
@@ -156,8 +156,10 @@ CONTAINS
     endif ! (if model instance rank is zero)
     if (idSegOut>0) write(iulog,'(a)') 'Running in river network subset mode'
     if (ntopAugmentMode) write(iulog,'(a)') 'Running in river network augmentation mode'
-    write(iulog,'(a)') 'Created a new network topology file '//trim(fname_ntopNew)
-    write(iulog,'(a)') ' --> Run again using the new network topology file '
+    if (trim(fname_ntopNew) /= charMissing)then
+      write(iulog,'(a)') 'Created a new network topology file '//trim(fname_ntopNew)
+      write(iulog,'(a)') ' --> Run again using the new network topology file '
+    endif
     return
   endif
 

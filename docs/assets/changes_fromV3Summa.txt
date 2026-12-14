@@ -271,6 +271,7 @@ AFTER tag of v4.0.0-exp-Sundials
      Configured via a new TOML file (-c). Adds Q_reach, q_basin, upArea outputs (off by default). Requires the full domain on one process -- incompatible with -g and MPI domain parallelism.
      Coupled mizuRoute lakes with mizuRoute.is_lake_sim, taking precipitation and Oudin evaporation of water-class HRUs averaged per GRU and the SUMMA date; not with OpenWQ and not calibratable or restartable, commit eeed8bd9 Nov 3, 2026
       Oudin potential evaporation function with parameters oudinPETScaleK1 and oudinPETTempThrK2, commit 99485bb0 Nov 3, 2026
+     With hydrofabric.seg_outlet, the subset topology is written only to a named hydrofabric.hfabric_newfile, not to 'empty' in the shared input directory where concurrent jobs collided, Dec 14, 2026
  66) Objective-function evaluation and command-line parameter overrides, PR #637
      New build/source/objfunc/ computes streamflow metrics (kge, kgep, nse, mae, rmse) against observations. Parameters can be overridden via --param <name> <value>. 
      Simulation lifecycle refactored into summa_simulation (reusable in-process); executable names now record build options so variant builds can share bin/.
