@@ -90,6 +90,7 @@ contains
  character(LEN=256)                    :: cmessage           ! error message of downwind routine
  character(LEN=256)                    :: restartFile        ! restart file name
  integer(i4b)                          :: iGRU,iHRU,iDOM     ! looping variables
+ real(rkind),parameter                 :: enthTol=1.e-4_rkind ! round-off allowed in a restored enthalpy component (J m-3)
  logical(lgt)                          :: checkEnthalpy      ! flag if checking enthalpy for consistency
  logical(lgt)                          :: no_dom_vars        ! flag that domain variables are not in initial conditions
  logical(lgt)                          :: no_ice_vars        ! flag that glacier ice variables are not in initial conditions
@@ -120,8 +121,7 @@ contains
   bvarStruct           => summa1_struc%bvarStruct          , & ! x%gru(:)%var(:)%dat               -- basin-average variables
   gridStruct           => summa1_struc%gridStruct          , & ! x%gru(:)%grid(:)%var(:)%dat2(:,:) -- basin grid parameters and variables
   ! miscellaneous variables
-  dt_init              => summa1_struc%dt_init             , & ! used to initialize the length of the sub-step for each HRU
-  nGRU_local           => summa1_struc%nGRU_local                  & ! number of grouped response units
+  nGRU_local           => summa1_struc%nGRU_local            & ! number of grouped response units
  ) ! assignment to variables in the data structures
  
  ! ---------------------------------------------------------------------------------------
@@ -173,6 +173,7 @@ contains
                   no_ablfrac,                   & ! intent(out):   flag that glacier ablation fraction variable is not in initial conditions
                   no_icond_enth,                & ! intent(in):    flag that enthalpy not in initial conditions
                   use_lookup,                   & ! intent(in):    flag to use the lookup table for soil enthalpy
+                  aq_started,                   & ! intent(in):    flag that the initial conditions were written by SUMMA
                   err,cmessage)                   ! intent(out):   error control
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
@@ -241,6 +242,17 @@ contains
       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
     endif
 
+    ! restore end-of-step values to the last bit; an enthalpy that disagrees with the rebuilt one is stale, from an edited file
+    associate(enthLast => progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%mLayerEnthTempLast)%dat, &
+              enthTemp => diagStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookDIAG%mLayerEnthTemp)%dat)
+      where(enthLast /= realMissing .and. (enthTemp == realMissing .or. abs(enthLast - enthTemp) < enthTol)) enthTemp = enthLast
+    end associate
+    if(progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarCanopyAirVPlast)%dat(1) > 0._rkind) &
+      diagStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookDIAG%scalarVP_CanopyAir)%dat(1) = progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%scalarCanopyAirVPlast)%dat(1)
+
+    ! the melt pond is computed before use, so is not a restart variable
+    diagStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookDIAG%scalarSfcMeltPond)%dat(1) = 0._rkind
+
     ! initialize canopy drip
     ! NOTE: canopy drip from the previous time step is used to compute throughfall for the current time step
     fluxStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookFLUX%scalarCanopyLiqDrainage)%dat(1) = 0._rkind  ! not used
@@ -287,17 +299,6 @@ contains
     err=20; return
 
   end select  ! groundwater option
-
-  ! *****************************************************************************
-  ! *** initialize time step
-  ! *****************************************************************************
-
-  ! initialize time step length for each HRU
-  do iHRU=1,gru_struc(iGRU)%hruCount
-   do iDOM=1,gru_struc(iGRU)%hruInfo(iHRU)%domCount
-    dt_init%gru(iGRU)%hru(iHRU)%dom(iDOM) = progStruct%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookPROG%dt_init)%dat(1) ! seconds
-   end do
-  end do
 
  end do  ! end looping through GRUs
 

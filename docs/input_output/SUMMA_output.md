@@ -64,7 +64,6 @@ The tables below list the time-varying variables that can be requested in the [o
 
 | Variable | Description | Units |
 |---|---|---|
-| `dt_init` | length of initial time step at start of next data interval | s |
 | `scalarCanopyIce` | mass of ice on the vegetation canopy | kg m-2 |
 | `scalarCanopyLiq` | mass of liquid water on the vegetation canopy | kg m-2 |
 | `scalarCanopyWat` | mass of total water on the vegetation canopy | kg m-2 |
@@ -74,7 +73,6 @@ The tables below list the time-varying variables that can be requested in the [o
 | `scalarSnowAlbedo` | snow albedo for the entire spectral band | - |
 | `scalarSnowDepth` | total snow depth | m |
 | `scalarSWE` | snow water equivalent | kg m-2 |
-| `scalarSfcMeltPond` | ponded water caused by melt of the "snow without a layer" | kg m-2 |
 | `glacMass4AreaChange` | since updateJulDay glacier layers together mass change | kg m-2 |
 | `scalarGlceWE` | glacier ice (not snow) water equivalent change over simulation | kg m-2 |
 | `mLayerTemp` | temperature of each layer | K |
@@ -102,6 +100,7 @@ The tables below list the time-varying variables that can be requested in the [o
 
 | Variable | Description | Units |
 |---|---|---|
+| `scalarSfcMeltPond` | ponded water caused by melt of the "snow without a layer" | kg m-2 |
 | `scalarCanopyDepth` | canopy depth | m |
 | `scalarBulkVolHeatCapVeg` | bulk volumetric heat capacity of vegetation | J m-3 K-1 |
 | `scalarCanopyCm` | Cm for canopy vegetation | J kg-1 |

@@ -170,23 +170,23 @@ These are the spatially constant, HRU-level parameters set in the [local paramet
 | `absConvTol_energy` | BE absolute convergence tolerance for energy homegrown | J m-3 |
 | `relConvTol_aquifr` | BE relative convergence tolerance for aquifer storage homegrown | - |
 | `absConvTol_aquifr` | BE absolute convergence tolerance for aquifer storage homegrown | m |
-| `relTolTempCas` | IDA relative error tolerance for canopy temperature state variable | - |
-| `absTolTempCas` | IDA absolute error tolerance for canopy temperature state variable | - |
-| `relTolTempVeg` | IDA relative error tolerance for vegitation temp state var | - |
-| `absTolTempVeg` | IDA absolute error tolerance for vegitation temp state var | - |
+| `relTolTempCas` | IDA relative error tolerance for canopy air space energy; with an enthalpy state, times the temperature and added to `absTolTempCas` | - |
+| `absTolTempCas` | IDA absolute error tolerance for canopy air space energy, dimensionless (default 1e-5): times 100 K for a temperature state; with an enthalpy state, that times the air heat capacity | - |
+| `relTolTempVeg` | IDA relative error tolerance for vegetation energy; with an enthalpy state, times the temperature and added to `absTolTempVeg` | - |
+| `absTolTempVeg` | IDA absolute error tolerance for vegetation energy, dimensionless (default 1e-5): times 100 K for a temperature state; with an enthalpy state, that times the vegetation heat capacity | - |
 | `relTolWatVeg` | IDA relative error tolerance for vegitation hydrology | - |
 | `absTolWatVeg` | IDA absolute error tolerance for vegitation hydrology | - |
-| `relTolTempSoilSnow` | IDA relative error tolerance for layers energy | - |
-| `absTolTempSoilSnow` | IDA absolute error tolerance for layers energy | - |
+| `relTolTempSoilSnow` | IDA relative error tolerance for layers energy; with an enthalpy state, times the layer temperature and added to `absTolTempSoilSnow` | - |
+| `absTolTempSoilSnow` | IDA absolute error tolerance for layers energy, dimensionless (default 1e-5): times 100 K for a temperature state; with an enthalpy state, that times the layer heat capacity | - |
 | `relTolWatSnow` | IDA relative error tolerance for snow hydrology | - |
 | `absTolWatSnow` | IDA absolute error tolerance for snow hydrology | - |
 | `relTolMatric` | IDA relative error tolerance for matric head | - |
 | `absTolMatric` | IDA absolute error tolerance for matric head | - |
 | `relTolAquifr` | IDA relative error tolerance for aquifer hydrology | - |
 | `absTolAquifr` | IDA absolute error tolerance for aquifer hydrology | - |
-| `idaMaxInternalSteps` | maximum number of internal steps for IDA before tout | - |
+| `idaMaxInternalSteps` | maximum number of IDA steps in one solve of the data window or substep; more fails the solve with IDA_TOO_MUCH_WORK | - |
 | `idaInitStepSize` | initial step size for IDA | - |
-| `idaMinStepSize` | minimum step size for IDA | - |
+| `idaMinStepSize` | minimum step size for IDA (s); a solve that fails at it reports IDA_MIN_STEP | s |
 | `idaMaxStepSize` | maximum step size for IDA | - |
 | `idaMaxErrTestFail` | maximum number of error test failures for IDA | - |
 | `idaMaxOrder` | maximum order for IDA | - |

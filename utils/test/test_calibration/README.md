@@ -14,6 +14,9 @@ observations, and routed streamflow is produced by mizuRoute. In a build without
 simulated flow series is never filled, so there is nothing to score. This is a real constraint
 of the current design, not a property of these tests.
 
+Set `OPENBLAS_NUM_THREADS=1` (the test scripts do). SUMMA's matrices are too small for threaded
+BLAS to help, and each rank's idle OpenBLAS threads spin on cores the other ranks need.
+
 ## Calibration targets
 
 A calibration scores each parameter trial against one or more **targets**. A target names an observed
@@ -449,7 +452,7 @@ experiment uses. Files are symlinked, so a three-case dataset costs about 128 KB
 ```bash
 cd multi_case_example
 ./make_stub_century.bash                  # defaults: stub_century/, 3 cases, 1 at a time
-mpirun -np 2 ../../../../bin/summa_sundials_mizuroute_opt.exe \
+OPENBLAS_NUM_THREADS=1 mpirun -np 2 ../../../../bin/summa_sundials_mizuroute_opt.exe \
        --manifest stub_century/stub_manifest.toml --home $PWD/stub_century
 ```
 

@@ -478,43 +478,33 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
  ! ************************************************************************************************
  ! public subroutine alloc_driver_work: allocate driver work structures
  ! ************************************************************************************************
-  subroutine alloc_driver_work(nGRU_local, dt_init, upArea, computeVegFlux, err, message)
+  subroutine alloc_driver_work(nGRU_local, upArea, computeVegFlux, err, message)
 
-  use data_types, only : gru_hru_i, gru_hru_d, gru_hru_dom_d
+  use data_types, only : gru_hru_i, gru_hru_d
   use globalData, only : gru_struc
 
   implicit none
 
   integer(i4b),intent(in)         :: nGRU_local
-  type(gru_hru_dom_d),intent(inout) :: dt_init
   type(gru_hru_d),intent(inout)     :: upArea
   type(gru_hru_i),intent(inout)     :: computeVegFlux
   integer(i4b),intent(out)        :: err
   character(*),intent(out)        :: message
 
   integer(i4b) :: iGRU
-  integer(i4b) :: iHRU
   integer(i4b) :: hruCount
-  integer(i4b) :: domCount
 
   err=0; message='alloc_driver_work/'
 
-  allocate(dt_init%gru(nGRU_local), upArea%gru(nGRU_local), computeVegFlux%gru(nGRU_local), stat=err)
+  allocate(upArea%gru(nGRU_local), computeVegFlux%gru(nGRU_local), stat=err)
   if(err/=0)then; message=trim(message)//'problem allocating GRU structures'; return; endif
 
   do iGRU=1,nGRU_local
     hruCount=gru_struc(iGRU)%hruCount  ! gru_struc populated in "read_dimension"
 
-    allocate(dt_init%gru(iGRU)%hru(hruCount), &
-             upArea%gru(iGRU)%hru(hruCount), &
+    allocate(upArea%gru(iGRU)%hru(hruCount), &
              computeVegFlux%gru(iGRU)%hru(hruCount), stat=err)
     if(err/=0)then; message=trim(message)//'problem allocating HRU structures'; return; endif
-
-    do iHRU=1,hruCount
-      domCount=gru_struc(iGRU)%hruInfo(iHRU)%domCount  ! gru_struc populated in "read_icond_nlayers"
-      allocate(dt_init%gru(iGRU)%hru(iHRU)%dom(domCount), stat=err)
-      if(err/=0)then; message=trim(message)//'problem allocating DOM structures'; return; endif
-    enddo
   enddo
 
   end subroutine alloc_driver_work
@@ -567,32 +557,27 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
  end select
  if(err/=0)then; message=trim(message)//'problem allocating space for dataStructNew%var'; return; end if
 
- ! loop through variables
- do iVar=1,nVars
-
-  ! resize and copy data structures
-  select type(dataStructOrig)
-
-   ! double precision
-   class is (var_dlength)
-    select type(dataStructNew)
-     class is (var_dlength); call copyStruct_rkind( dataStructOrig%var(iVar),dataStructNew%var(iVar),isCopy,err,cmessage)
-     class default; err=20; message=trim(message)//'mismatch data structure for variable'//trim(metaStruct(iVar)%varName); return
-    end select
-
-   ! integer
-   class is (var_ilength)
-    select type(dataStructNew)
-     class is (var_ilength); call copyStruct_i4b(dataStructOrig%var(iVar),dataStructNew%var(iVar),isCopy,err,cmessage)
-     class default; err=20; message=trim(message)//'mismatch data structure for variable'//trim(metaStruct(iVar)%varName); return
-    end select
-
-   ! check
-   class default; err=20; message=trim(message)//'unable to identify type of data structure'; return
-  end select
-  if(err/=0)then; message=trim(message)//trim(cmessage)//' ('//trim(metaStruct(iVar)%varName)//')'; return; end if
-
- end do  ! looping through variables in the data structure
+ ! resize and copy each variable
+ select type(dataStructOrig)
+  class is (var_dlength)
+   select type(dataStructNew)
+    class is (var_dlength)
+     do iVar=1,nVars
+      call copyStruct_rkind(dataStructOrig%var(iVar),dataStructNew%var(iVar),isCopy,err,cmessage)
+      if(err/=0)then; message=trim(message)//trim(cmessage)//' ('//trim(metaStruct(iVar)%varName)//')'; return; end if
+     end do
+    class default; err=20; message=trim(message)//'mismatch data structure'; return
+   end select
+  class is (var_ilength)
+   select type(dataStructNew)
+    class is (var_ilength)
+     do iVar=1,nVars
+      call copyStruct_i4b(dataStructOrig%var(iVar),dataStructNew%var(iVar),isCopy,err,cmessage)
+      if(err/=0)then; message=trim(message)//trim(cmessage)//' ('//trim(metaStruct(iVar)%varName)//')'; return; end if
+     end do
+    class default; err=20; message=trim(message)//'mismatch data structure'; return
+   end select
+ end select
 
  end subroutine resizeData
 
@@ -614,7 +599,7 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
  integer(i4b)                :: lowerBoundNew  ! lower bound of a given variable in the new data structure
  integer(i4b)                :: upperBoundNew  ! upper bound of a given variable in the new data structure
  ! initialize error control
- err=0; message='copyStruct_rkind/'
+ err=0 ! message is set only on error
 
  ! get the information from the data structures
  call getVarInfo(varOrig,allocatedOrig,lowerBoundOrig,upperBoundOrig)
@@ -622,7 +607,7 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
 
  ! check that the variable of the original data structure is allocated
  if(.not.allocatedOrig)then
-  message=trim(message)//'variable in the original data structure is not allocated'
+  message='copyStruct/variable in the original data structure is not allocated'
   err=20; return
  endif
 
@@ -634,7 +619,7 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
 
   ! allocate space
   allocate(varNew%dat(lowerBoundOrig:upperBoundOrig), stat=err)
-  if(err/=0)then; message=trim(message)//'problem allocating'; return; endif
+  if(err/=0)then; message='copyStruct/problem allocating'; return; endif
 
  endif  ! if need to resize
 
@@ -661,9 +646,6 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
   ! local
   integer(i4b),dimension(1)        :: lowerBoundVec  ! lower bound vector
   integer(i4b),dimension(1)        :: upperBoundVec  ! upper bound vector
-  ! initialize error control
-  err=0; message='getVarInfo/'
-
   ! check that the input data structure is allocated
   isAllocated = allocated(var%dat)
 
@@ -701,7 +683,7 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
  integer(i4b)                :: lowerBoundNew  ! lower bound of a given variable in the new data structure
  integer(i4b)                :: upperBoundNew  ! upper bound of a given variable in the new data structure
  ! initialize error control
- err=0; message='copyStruct_i4b/'
+ err=0 ! message is set only on error
 
  ! get the information from the data structures
  call getVarInfo(varOrig,allocatedOrig,lowerBoundOrig,upperBoundOrig)
@@ -709,7 +691,7 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
 
  ! check that the variable of the original data structure is allocated
  if(.not.allocatedOrig)then
-  message=trim(message)//'variable in the original data structure is not allocated'
+  message='copyStruct/variable in the original data structure is not allocated'
   err=20; return
  endif
 
@@ -721,7 +703,7 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
 
   ! allocate space
   allocate(varNew%dat(lowerBoundOrig:upperBoundOrig), stat=err)
-  if(err/=0)then; message=trim(message)//'problem allocating'; return; endif
+  if(err/=0)then; message='copyStruct/problem allocating'; return; endif
 
  endif  ! if need to resize
 
@@ -748,9 +730,6 @@ subroutine allocGlobal(metaStruct,dataStruct,err,message)
   ! local
   integer(i4b),dimension(1)        :: lowerBoundVec  ! lower bound vector
   integer(i4b),dimension(1)        :: upperBoundVec  ! upper bound vector
-  ! initialize error control
-  err=0; message='getVarInfo/'
-
   ! check that the input data structure is allocated
   isAllocated = allocated(var%dat)
 

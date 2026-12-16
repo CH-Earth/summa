@@ -262,7 +262,6 @@ The restart file does not have a time dimension, since it represents a specific 
 | gruId | gru | int | - | ID defining the grouped (basin) response unit |
 | hruId | hru | int | - | ID defining the hydrologic response unit |
 | domType | hru, dom | int | - | Type defining the domain response unit type: 1 upland, 2 and 3 clean glacier, 4 debris-covered glacier, 5 wetland (not yet active) |
-| dt_init | scalarv, hru, dom | double | seconds | Length of initial time sub-step at start of next time interval |
 | nSoil | hru, dom | int | - | Number of soil layers |
 | nSnow | hru, dom | int | - |  Number of snow layers |
 | nGlce | hru, dom | int | - |  Number of glacier ice layers |
@@ -285,7 +284,6 @@ The restart file does not have a time dimension, since it represents a specific 
 | scalarSurfaceTemp | scalarv, hru, dom | double | K | Surface temperature (just a copy of the upper layer temperature) |
 | scalarSWE | scalarv, hru, dom | double | kg m-2 | Snow water equivalent |
 | scalarGlceWE |  scalarv, hru, dom | double | kg m-2 | glacier ice (not snow) water equivalent change over simulation |
-| scalarSfcMeltPond | scalarv, hru, dom | double | kg m-2 | Ponded water caused by melt of the "snow without a layer" |
 | scalarAquiferStorage | scalarv, hru, dom | double | m | Relative aquifer storage -- above bottom of the soil profile |
 | iLayerHeight | ifcToto, hru, dom | double | m | Height of the layer interface; top of soil = 0 |
 | mLayerDepth | midToto, hru, dom | double | m | Depth of each layer |

@@ -223,8 +223,15 @@ else()
 
 	# OpenBLAS
 	set(BLA_VENDOR OpenBLAS)
-	find_package(OpenBLAS REQUIRED COMPONENTS serial)
+	find_package(OpenBLAS REQUIRED)
 	list(APPEND EXT_TARGETS OpenBLAS::OpenBLAS)
+	add_compile_definitions(OPENBLAS_ACTIVE) # MPI drivers cap OpenBLAS at one thread per rank
+	# an OpenMP OpenBLAS follows the OpenMP thread count, so link the runtime (not -fopenmp) to set it
+	find_package(OpenMP COMPONENTS Fortran)
+	if(OpenMP_Fortran_FOUND AND OpenMP_Fortran_LIBRARIES)
+		list(APPEND EXT_TARGETS ${OpenMP_Fortran_LIBRARIES})
+		add_compile_definitions(OPENMP_RUNTIME_ACTIVE)
+	endif()
 endif()
 
 # Set compiler flags

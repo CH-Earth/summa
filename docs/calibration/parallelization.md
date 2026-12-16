@@ -189,7 +189,13 @@ export BLIS_NUM_THREADS=1
 export OMP_DYNAMIC=FALSE
 ```
 
-For large or long distributed runs, consider the runtime model decisions:
+Calibrate with `read_force readFullSeries`. Each trial then reads its forcing once
+instead of every step, which on an 8-year lumped run saves about half a homegrown
+trial. `write_buff` makes no measurable difference when `write_timeseries = false`,
+because the targets come from memory, not from output files.
+
+Only if a large or long distributed run is short of memory, consider the runtime
+model decisions:
 
 ```text
 read_force  readPerStep

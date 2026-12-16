@@ -364,6 +364,7 @@ MODULE var_lookup
   integer(i4b)    :: tempLapseRate         = integerMissing    ! air temperature decrease per metre above the HRU elevation (K m-1)
   ! glacier firn compaction
   integer(i4b)    :: firnViscosity         = integerMissing    ! viscosity of glacier firn under its overburden, scaled by the remaining pore space (Pa s)
+  integer(i4b)    :: liquidPrecipMultip    = integerMissing    ! rainfall multiplier (-)
  endtype iLook_param
 
  ! ***********************************************************************************************************
@@ -371,7 +372,6 @@ MODULE var_lookup
  ! ***********************************************************************************************************
  type, public :: iLook_prog
   ! variables for time stepping
-  integer(i4b)    :: dt_init                     = integerMissing    ! length of initial time step at start of next data interval (s)
   ! state variables for vegetation
   integer(i4b)    :: scalarCanopyIce             = integerMissing    ! mass of ice on the vegetation canopy (kg m-2)
   integer(i4b)    :: scalarCanopyLiq             = integerMissing    ! mass of liquid water on the vegetation canopy (kg m-2)
@@ -383,7 +383,6 @@ MODULE var_lookup
   integer(i4b)    :: scalarSnowAlbedo            = integerMissing    ! snow albedo for the entire spectral band (-)
   integer(i4b)    :: scalarSnowDepth             = integerMissing    ! total snow depth (m)
   integer(i4b)    :: scalarSWE                   = integerMissing    ! snow water equivalent (kg m-2)
-  integer(i4b)    :: scalarSfcMeltPond           = integerMissing    ! ponded water caused by melt of the "snow without a layer" (kg m-2)
   ! state variables for glacier
   integer(i4b)    :: glacMass4AreaChange         = integerMissing    ! since updateJulDay glacier layers together mass change (kg m-2) 
   integer(i4b)    :: scalarGlceWE                = integerMissing    ! glacier ice (not snow) water equivalent change over simulation (kg m-2)
@@ -410,6 +409,8 @@ MODULE var_lookup
   integer(i4b)    :: DOMaspect                   = integerMissing    ! azimuth in degrees East of North of the domain (degrees)
   integer(i4b)    :: DOMcontourLength            = integerMissing    ! length of contour at downslope edge of the domain (m)
   integer(i4b)    :: scalarAblFrac               = integerMissing    ! fraction of the domain that is in a glacier ablation zone (-)
+  integer(i4b)    :: scalarCanopyAirVPlast       = integerMissing    ! canopy air vapor pressure at the end of the data step (Pa)
+  integer(i4b)    :: mLayerEnthTempLast          = integerMissing    ! temperature component of enthalpy at the end of the data step (J m-3)
  endtype iLook_prog
 
  ! ***********************************************************************************************************
@@ -548,6 +549,8 @@ MODULE var_lookup
   ! frozen ground
   integer(i4b)    :: scalarFrostTableDepth           = integerMissing ! depth below the soil surface of the top of the shallowest frozen soil layer (m)
   integer(i4b)    :: scalarActiveLayerDepth          = integerMissing ! thickness of the soil above the perennially frozen ground below it (m)
+  ! melt of the snow without a layer
+  integer(i4b)    :: scalarSfcMeltPond               = integerMissing ! ponded water caused by melt of the "snow without a layer" (kg m-2)
  endtype iLook_diag
 
  ! ***********************************************************************************************************
@@ -663,6 +666,7 @@ MODULE var_lookup
   integer(i4b)    :: mLayerColumnInflowNrg           = integerMissing ! heat the lateral inflow carries into each soil layer, above freezing (W)
   integer(i4b)    :: mLayerLatInflowNrgFlux          = integerMissing ! energy source in each soil layer from the lateral inflow, at its own temperature (J m-3 s-1)
   integer(i4b)    :: mLayerSoilAdvNrgFlux            = integerMissing ! energy source in each soil layer from the water entering it from the layers above and below (J m-3 s-1)
+  integer(i4b)    :: scalarRunoffMatHeat             = integerMissing ! heat the surface runoff takes up running through thawed soil over frozen ground (W m-2)
  endtype iLook_flux
 
  ! ***********************************************************************************************************
@@ -782,6 +786,7 @@ MODULE var_lookup
   integer(i4b)    :: dSoilAdv_dqBelow                = integerMissing ! derivative of the soil advective energy source w.r.t. the water flux through the base of the layer (J m-4)
   integer(i4b)    :: dCanopyAdv_dNet                 = integerMissing ! derivative of the canopy advective energy source w.r.t. the net canopy liquid flux (J kg-1)
   integer(i4b)    :: dSoilAdv_dCanLiq                = integerMissing ! derivative of the top soil layer advective energy source w.r.t. canopy liquid water, through the canopy drip (J kg-1 m-1 s-1)
+  integer(i4b)    :: dSoilAdv_dqMat                  = integerMissing ! derivative of the soil advective energy source w.r.t. the surface runoff running through the layer (J m-4)
  endtype iLook_deriv
 
  ! ***********************************************************************************************************
@@ -935,6 +940,7 @@ MODULE var_lookup
   integer(i4b)    :: glacFirnRunoffFuture       = integerMissing ! per glacier firn reservoir runoff in future time steps (m s-1)
   integer(i4b)    :: glacierRoutedRunoff        = integerMissing ! lapsed glacier runoff (m s-1)
   integer(i4b)    :: basin__GlacierMassChange   = integerMissing ! glacier mass change per unit glacier area (kg m-2 s-1)
+  integer(i4b)    :: basin__AreaWaterDebt       = integerMissing ! water the runoff owes to area changes, negative when owed to the runoff (m)
  endtype iLook_bvar
 
  ! ***********************************************************************************************************
@@ -1049,7 +1055,7 @@ MODULE var_lookup
                                                                         171,172,173,174,175,176,177,178,179,180,&
                                                                         181,182,183,184,185,186,187,188,189,190,&
                                                                         191,192,193,194,195,196,197,198,199,200,&
-                                                                        201,202)
+                                                                        201,202,203)
  ! named variables: model prognostic (state) variables
  type(iLook_prog),   public,parameter  :: iLookPROG     =iLook_prog    (  1,  2,  3,  4,  5,  6,  7,  8,  9, 10,&
                                                                          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,&
@@ -1067,7 +1073,7 @@ MODULE var_lookup
                                                                          81, 82, 83, 84, 85, 86, 87, 88, 89, 90,&
                                                                          91, 92, 93, 94, 95, 96, 97, 98, 99,100,&
                                                                         101,102,103,104,105,106,107,108,109,110,&
-                                                                        111,112,113,114,115)
+                                                                        111,112,113,114,115,116)
  ! named variables: model fluxes
  type(iLook_flux),    public,parameter :: iLookFLUX     =iLook_flux    (  1,  2,  3,  4,  5,  6,  7,  8,  9, 10,&
                                                                          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,&
@@ -1078,7 +1084,7 @@ MODULE var_lookup
                                                                          61, 62, 63, 64, 65, 66, 67, 68, 69, 70,&
                                                                          71, 72, 73, 74, 75, 76, 77, 78, 79, 80,&
                                                                          81, 82, 83, 84, 85, 86, 87, 88, 89, 90,&
-                                                                         91, 92, 93, 94, 95, 96, 97, 98)
+                                                                         91, 92, 93, 94, 95, 96, 97, 98, 99)
  ! named variables: derivatives in model fluxes w.r.t. relevant state variables
  type(iLook_deriv),   public,parameter :: iLookDERIV    =iLook_deriv   (  1,  2,  3,  4,  5,  6,  7,  8,  9, 10,&
                                                                          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,&
@@ -1089,7 +1095,7 @@ MODULE var_lookup
                                                                          61, 62, 63, 64, 65, 66, 67, 68, 69, 70,&
                                                                          71, 72, 73, 74, 75, 76, 77, 78, 79, 80,&
                                                                          81, 82, 83, 84, 85, 86, 87, 88, 89, 90,&
-                                                                         91, 92)
+                                                                         91, 92, 93)
  ! named variables: model indices
  type(iLook_index),   public,parameter :: iLookINDEX    =iLook_index   (  1,  2,  3,  4,  5,  6,  7,  8,  9, 10,&
                                                                          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,&
@@ -1105,7 +1111,7 @@ MODULE var_lookup
  ! named variables: basin-average variables
  type(iLook_bvar),    public,parameter :: iLookBVAR     =iLook_bvar    (  1,  2,  3,  4,  5,  6,  7,  8,  9, 10,&
                                                                          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,&
-                                                                         21, 22, 23, 24, 25)
+                                                                         21, 22, 23, 24, 25, 26)
  ! named variables: basin-grid variables
  type(iLook_grid),    public,parameter :: iLookGRID     =iLook_grid    (  1,  2,  3,  4,  5)
  ! named variables in variable type structure

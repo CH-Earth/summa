@@ -262,7 +262,7 @@ subroutine eval8summa(&
     scalarCanopyLiq           => prog_data%var(iLookPROG%scalarCanopyLiq)%dat(1)           ,& ! intent(in):  [dp(:)] mass of liquid water on the vegetation canopy (kg m-2)
     scalarCanopyIce           => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1)           ,& ! intent(in):  [dp(:)] mass of ice on the vegetation canopy (kg m-2)
     scalarFracLiqVeg          => diag_data%var(iLookDIAG%scalarFracLiqVeg)%dat(1)          ,& ! intent(in):  [dp]    fraction of liquid water on vegetation (-)
-    scalarSfcMeltPond         => prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1)         ,& ! intent(in):  [dp]    ponded water caused by melt of the "snow without a layer" (kg m-2)
+    scalarSfcMeltPond         => diag_data%var(iLookDIAG%scalarSfcMeltPond)%dat(1)         ,& ! intent(in):  [dp]    ponded water caused by melt of the "snow without a layer" (kg m-2)
     mLayerVolFracLiq          => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat             ,& ! intent(in):  [dp(:)] volumetric fraction of liquid water (-)
     mLayerVolFracIce          => prog_data%var(iLookPROG%mLayerVolFracIce)%dat             ,& ! intent(in):  [dp(:)] volumetric fraction of ice (-)
     mLayerFracLiq             => diag_data%var(iLookDIAG%mLayerFracLiq)%dat                ,& ! intent(in):  [dp(:)] fraction of liquid water in each snow, lake, or glce layer (-)
@@ -964,9 +964,17 @@ subroutine imposeConstraints(model_decisions,indx_data, prog_data, mpar_data, st
       endif
     endif ! (small matric head change)
 
-    ! ** snow and canopy: treat the Newton temperature increment as an enthalpy increment and invert the freezing curve exactly
-    if(nSnowOnlyNrg>0)then
-      do iLayer=1,nSnow
+    ! ** snow, glacier ice and canopy: treat the Newton temperature increment as an enthalpy increment and invert the freezing curve exactly
+    if(nSnowOnlyNrg+nGlceOnlyNrg>0)then
+      do jLayer=1,(nSnow+nGlce)
+        if (jLayer <= nSnow) then
+          iLayer = jLayer
+          frz_scale_use = snowfrz_scale
+        else
+          iLayer = jLayer + nLake + nSoil
+          frz_scale_use = snowfrz_scale*icefrz_mult
+          if (iLayer > nLayers-noThetaChange) cycle ! no liquid water, so no freezing curve
+        endif
         if(ixSnLaSoGlNrg(iLayer)==integerMissing) cycle
         ixNrg = ixSnLaSoGlNrg(iLayer)
         ixLiq = ixSnLaSoGlHyd(iLayer)
@@ -974,7 +982,7 @@ subroutine imposeConstraints(model_decisions,indx_data, prog_data, mpar_data, st
         if(ixLiq/=integerMissing)then
           if(ixStateType_subset(ixLiq)==iname_watLayer)then; watTrial = stateVecPrev(ixLiq); watInc = xInc(ixLiq); endif
         endif
-        xInc(ixNrg) = enthStep(stateVecPrev(ixNrg), xInc(ixNrg), snowfrz_scale, 0._rkind, watTrial, watTrial + watInc, .false.) - stateVecPrev(ixNrg)
+        xInc(ixNrg) = enthStep(stateVecPrev(ixNrg), xInc(ixNrg), frz_scale_use, 0._rkind, watTrial, watTrial + watInc, .false.) - stateVecPrev(ixNrg)
       end do
     endif
     if(ixVegNrg/=integerMissing)then

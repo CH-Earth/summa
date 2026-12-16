@@ -49,6 +49,7 @@ USE mDecisions_module,only:      &
  Mellor1977,                     & ! Mellor (1977)
  Jordan1991,                     & ! Jordan (1991)
  Smirnova2000,                   & ! Smirnova et al. (2000)
+ Sturm1997,                      & ! Sturm et al. (1997)
  ! look-up values for choice of thermal conductivity representation for soil
  funcSoilWet,                    & ! function of soil wetness
  mixConstit,                     & ! mixture of constituents
@@ -59,6 +60,11 @@ implicit none
 private
 public::init_thermConductivity
 public::thermConductivity
+! lambda_wetsoil**(1-theta_sat) * lambda_water**theta_sat for the last nMemo soils, per thread
+integer(i4b),parameter :: nMemo=8
+real(rkind),save       :: memo(3,nMemo)=-1._rkind
+integer(i4b),save      :: iMemo=0
+!$omp threadprivate(memo, iMemo)
 contains
 
 ! **********************************************************************************************************
@@ -354,6 +360,7 @@ subroutine thermConductivity(&
   real(rkind)                          :: dkerstenNum_dWat         ! derivative in Kersten number w.r.t. soil water state variable
   real(rkind)                          :: dVolFracLiq_dWat         ! derivative in vol fraction of liquid w.r.t. water state variable
   real(rkind)                          :: dVolFracIce_dWat         ! derivative in vol fraction of ice w.r.t. water state variable
+  real(rkind)                          :: dk_dDen                  ! derivative of snow conductivity with ice density (W m2 K-1 kg-1)
   real(rkind)                          :: dVolFracLiq_dTk          ! derivative in vol fraction of liquid w.r.t. temperature
   real(rkind)                          :: dVolFracIce_dTk          ! derivative in vol fraction of ice w.r.t. temperature
   ! local variables to reproduce the thermal conductivity of Hansson et al. VZJ 2005
@@ -479,7 +486,7 @@ subroutine thermConductivity(&
             ! ** function of soil wetness
             case(funcSoilWet)
               ! compute the thermal conductivity of the wet material (W m-1)
-              lambda_wet  = lambda_wetsoil**( 1._rkind - theta_sat(iSoil) ) * lambda_water**theta_sat(iSoil) * lambda_ice**(theta_sat(iSoil) - mLayerVolFracLiq(iLayer))
+              lambda_wet  = wetSoilBase(lambda_wetsoil, theta_sat(iSoil)) * lambda_ice**(theta_sat(iSoil) - mLayerVolFracLiq(iLayer))
               dlambda_wet_dWat = -lambda_wet * log(lambda_ice) * dVolFracLiq_dWat
               dlambda_wet_dTk  = -lambda_wet * log(lambda_ice) * dVolFracLiq_dTk
 
@@ -537,9 +544,12 @@ subroutine thermConductivity(&
           else
             call tcond_snow(mLayerVolFracIce(iLayer)*iden_ice,  & ! input: snow density (kg m-3)
                             mLayerThermalC(iLayer),             & ! output: thermal conductivity (W m-1 K-1)
-                            err,cmessage)                         ! output: error control
+                            err,cmessage,dThermlcond_dDen=dk_dDen) ! output: error control, derivative with density
             if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
             select case(ixThCondSnow)
+              case(Sturm1997)
+                dThermalC_dWat(iLayer) = dk_dDen * iden_ice * dVolFracIce_dWat
+                dThermalC_dNrg(iLayer) = dk_dDen * iden_ice * dVolFracIce_dTk
               case(Yen1965)
                 dThermalC_dWat(iLayer) = 2._rkind * 3.217d-6 * mLayerVolFracIce(iLayer) * iden_ice**2_i4b * dVolFracIce_dWat
                 dThermalC_dNrg(iLayer) = 2._rkind * 3.217d-6 * mLayerVolFracIce(iLayer) * iden_ice**2_i4b * dVolFracIce_dTk
@@ -629,5 +639,24 @@ subroutine thermConductivity(&
 
 end subroutine thermConductivity
 
+
+! **********************************************************************************************************
+! private function wetSoilBase: lambda_wetsoil**(1-theta_sat) * lambda_water**theta_sat (W m-1), reused for repeated soils
+! **********************************************************************************************************
+function wetSoilBase(lambda_wetsoil, theta_sat)
+  implicit none
+  real(rkind),intent(in) :: lambda_wetsoil   ! thermal conductivity of wet soil (W m-1)
+  real(rkind),intent(in) :: theta_sat        ! porosity (-)
+  real(rkind)            :: wetSoilBase      ! conductivity of the saturated unfrozen material (W m-1)
+  integer(i4b)           :: i
+  do i=1,nMemo
+    if(memo(1,i)==lambda_wetsoil .and. memo(2,i)==theta_sat)then
+      wetSoilBase = memo(3,i); return
+    end if
+  end do
+  wetSoilBase = lambda_wetsoil**( 1._rkind - theta_sat ) * lambda_water**theta_sat
+  iMemo = mod(iMemo,nMemo) + 1
+  memo(:,iMemo) = [lambda_wetsoil, theta_sat, wetSoilBase]
+end function wetSoilBase
 
 end module thermConductivity_module

@@ -69,7 +69,7 @@ contains
     character(*),         intent(out) :: message
     integer(i4b) :: dim_sample,dim_time,dim_target,dim_name
     integer(i4b) :: varid_sample,varid_objective,varid_param
-    integer(i4b) :: varid_worker_rank,varid_target_name,varid_target_weight,varid_boxcox_lambda
+    integer(i4b) :: varid_worker_rank,varid_target_name,varid_target_weight,varid_lambda
     real(rkind) :: target_lambdas(size(targets))
     integer(i4b) :: varid_start_time,varid_end_time
     integer(i4b) :: dim_member,dim_generation,varid
@@ -262,16 +262,16 @@ contains
       if(ierr/=nf90_noerr) exit netcdf_block
 
       ! Record the effective exponent only for Box-Cox targets; otherwise missing.
-      ierr=nf90_def_var(ncid,'target_boxcox_lambda',NF90_DOUBLE,(/dim_target/),varid_boxcox_lambda)
+      ierr=nf90_def_var(ncid,'target_lambda',NF90_DOUBLE,(/dim_target/),varid_lambda)
       if(ierr/=nf90_noerr) exit netcdf_block
-      ierr=nf90_put_att(ncid,varid_boxcox_lambda,'_FillValue',NF90_FILL_DOUBLE)
+      ierr=nf90_put_att(ncid,varid_lambda,'_FillValue',NF90_FILL_DOUBLE)
       if(ierr/=nf90_noerr) exit netcdf_block
-      ierr=nf90_put_att(ncid,varid_boxcox_lambda,'long_name','Box-Cox exponent for each target')
+      ierr=nf90_put_att(ncid,varid_lambda,'long_name', 'Transformation exponent for each calibration target')
       if(ierr/=nf90_noerr) exit netcdf_block
-      ierr=nf90_put_att(ncid,varid_boxcox_lambda,'units','-')
+      ierr=nf90_put_att(ncid,varid_lambda,'units','-')
       if(ierr/=nf90_noerr) exit netcdf_block
-      ierr=nf90_put_att(ncid,varid_boxcox_lambda,'comment', &
-                        'Only used for boxcox: (Q**lambda-1)/lambda; lambda=0: log(Q); no offset.')
+      ierr=nf90_put_att(ncid,varid_lambda,'comment', &
+                        'Populated for boxcox and power transformations; missing otherwise')
       if(ierr/=nf90_noerr) exit netcdf_block
 
       ! a failed trial has no objectives and ranks last on every target
@@ -373,10 +373,12 @@ contains
       if(ierr/=nf90_noerr) exit netcdf_block
 
       target_lambdas=NF90_FILL_DOUBLE
-      do iTarget=1,nTarget
-        if(trim(targets(iTarget)%obs_transform)=='boxcox') target_lambdas(iTarget)=targets(iTarget)%boxcox_lambda
+      do iTarget=1,nTarget 
+        select case(trim(targets(iTarget)%obs_transform))
+          case('boxcox','power'); target_lambdas(iTarget)=targets(iTarget)%lambda
+        end select
       enddo
-      ierr=nf90_put_var(ncid,varid_boxcox_lambda,target_lambdas)
+      ierr=nf90_put_var(ncid,varid_lambda,target_lambdas)
       if(ierr/=nf90_noerr) exit netcdf_block
 
       ! target names, written once now that the file holds them
@@ -893,13 +895,17 @@ contains
       line=trim(config%calib%algorithm)//'_s'//trim(val)
     endif
 
-    ! directory name: avoid collisions across multiple basins
+    ! directory name: avoid collisions across multiple basins and independent runs
     if(allocated(config%manifest_file))then
       write(runString,'(I4.4)') config%run_index
       dir=trim(OUTPUT_PATH)//'failed_trials/'// &
           trim(config%case_name)//'/run'//runString//'/'// &
           trim(line)//'/'
     else
+      if(config%n_runs > 1)then
+        write(val,'(i4.4)') config%run_index
+        line='run'//trim(val)//'_'//trim(line)
+      endif
       dir=trim(OUTPUT_PATH)//'failed_trials/'//trim(line)//'/'
     endif
    

@@ -29,7 +29,7 @@ program summa_driver_opt
   ! data types
   USE nr_type,    only: i4b
   USE summa_type, only: config_info,parallel_context_type
-  USE summa_util, only: stop_program
+  USE summa_util, only: stop_program,limit_blas_threads
 
   ! logging
   USE iso_fortran_env, only: output_unit
@@ -93,6 +93,7 @@ program summa_driver_opt
                        mpi_err,mpi_message)    ! MPI error information
 
   if(mpi_err/=MPI_SUCCESS) call abort_mpi(world_parallel%rank,trim(mpi_message))
+  call limit_blas_threads(world_parallel%rank)
 
   ! ---------------------------------------------------------------------------------------
   ! Read run configuration

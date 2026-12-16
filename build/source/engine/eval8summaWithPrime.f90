@@ -242,9 +242,10 @@ subroutine eval8summaWithPrime(&
     mLayerVolFracWat          => prog_data%var(iLookPROG%mLayerVolFracWat)%dat             ,& ! intent(in):  [dp(:)] volumetric fraction of total water (-)
     mLayerVolFracLiq          => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat             ,& ! intent(in):  [dp(:)] volumetric fraction of liquid water (-)
     mLayerVolFracIce          => prog_data%var(iLookPROG%mLayerVolFracIce)%dat             ,& ! intent(in):  [dp(:)] volumetric fraction of ice (-)
+    mLayerMatricHead          => prog_data%var(iLookPROG%mLayerMatricHead)%dat             ,& ! intent(in):  [dp(:)] total water matric potential (m)
     ! model diagnostic variables, will be updated before used
     scalarFracLiqVeg          => diag_data%var(iLookDIAG%scalarFracLiqVeg)%dat(1)          ,& ! intent(in):  [dp]     fraction of liquid water on vegetation (-)
-    scalarSfcMeltPond         => prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1)         ,& ! intent(in):  [dp]     ponded water caused by melt of the "snow without a layer" (kg m-2)
+    scalarSfcMeltPond         => diag_data%var(iLookDIAG%scalarSfcMeltPond)%dat(1)         ,& ! intent(in):  [dp]     ponded water caused by melt of the "snow without a layer" (kg m-2)
     mLayerFracLiq             => diag_data%var(iLookDIAG%mLayerFracLiq)%dat                ,& ! intent(in):  [dp(:)]  fraction of liquid water in each snow, lake, or glce layer (-)
     ! soil compression
     scalarSoilCompress        => diag_data%var(iLookDIAG%scalarSoilCompress)%dat(1)        ,& ! intent(in):  [dp]     total change in storage associated with compression of the soil matrix (kg m-2 s-1)
@@ -334,7 +335,7 @@ subroutine eval8summaWithPrime(&
     scalarCanopyLiqTrial      = realMissing
     scalarCanopyIceTrial      = realMissing
     mLayerNrgTrial            = realMissing
-    mLayerMatricHeadTrial     = realMissing
+    mLayerMatricHeadTrial     = mLayerMatricHead ! a soil layer with no water state keeps its head
     mLayerMatricHeadLiqTrial  = realMissing
     scalarAquiferStorageTrial = realMissing
 

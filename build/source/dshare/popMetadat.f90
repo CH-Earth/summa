@@ -130,6 +130,7 @@ subroutine popMetadat(err,message)
   mpar_meta(iLookPARAM%tempCritRain)                   = var_info('tempCritRain'                   , 'critical temperature where precipitation is rain'                 , 'K'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   mpar_meta(iLookPARAM%tempRangeTimestep)              = var_info('tempRangeTimestep'              , 'temperature range over the time step'                             , 'K'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   mpar_meta(iLookPARAM%frozenPrecipMultip)             = var_info('frozenPrecipMultip'             , 'frozen precipitation multiplier'                                  , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
+  mpar_meta(iLookPARAM%liquidPrecipMultip)             = var_info('liquidPrecipMultip'             , 'rainfall multiplier'                                              , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   mpar_meta(iLookPARAM%precipElevGrad)                 = var_info('precipElevGrad'                 , 'fractional change in precipitation per metre above the HRU'       , 'm-1'             , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! snow properties
   mpar_meta(iLookPARAM%snowfrz_scale)                  = var_info('snowfrz_scale'                  , 'scaling parameter for the freezing curve for snow'                , 'K-1'             , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
@@ -310,7 +311,7 @@ subroutine popMetadat(err,message)
   mpar_meta(iLookPARAM%absTolMatric)                   = var_info('absTolMatric'                   , 'IDA absolute error tolerance for matric head'                     , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   mpar_meta(iLookPARAM%relTolAquifr)                   = var_info('relTolAquifr'                   , 'IDA relative error tolerance for aquifer hydrology'               , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   mpar_meta(iLookPARAM%absTolAquifr)                   = var_info('absTolAquifr'                   , 'IDA absolute error tolerance for aquifer hydrology'               , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
-  mpar_meta(iLookPARAM%idaMaxInternalSteps)            = var_info('idaMaxInternalSteps'            , 'maximum number of internal steps for IDA before tout'             , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)  
+  mpar_meta(iLookPARAM%idaMaxInternalSteps)            = var_info('idaMaxInternalSteps'            , 'maximum number of IDA steps in one solve, more fails the solve'   , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)  
   mpar_meta(iLookPARAM%idaInitStepSize)                = var_info('idaInitStepSize'                , 'initial step size for IDA'                                        , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)    
   mpar_meta(iLookPARAM%idaMinStepSize)                 = var_info('idaMinStepSize'                 , 'minimum step size for IDA'                                        , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)     
   mpar_meta(iLookPARAM%idaMaxStepSize)                 = var_info('idaMaxStepSize'                 , 'maximum step size for IDA'                                        , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)    
@@ -365,7 +366,6 @@ subroutine popMetadat(err,message)
   ! * local model prognostic (state) variables...
   ! ---------------------------------------------
   ! define variables for time stepping
-  prog_meta(iLookPROG%dt_init)                         = var_info('dt_init'                        , 'length of initial time step at start of next data interval'       , 's'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! state variables for vegetation
   prog_meta(iLookPROG%scalarCanopyIce)                 = var_info('scalarCanopyIce'                , 'mass of ice on the vegetation canopy'                             , 'kg m-2'          , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   prog_meta(iLookPROG%scalarCanopyLiq)                 = var_info('scalarCanopyLiq'                , 'mass of liquid water on the vegetation canopy'                    , 'kg m-2'          , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
@@ -377,7 +377,6 @@ subroutine popMetadat(err,message)
   prog_meta(iLookPROG%scalarSnowAlbedo)                = var_info('scalarSnowAlbedo'               , 'snow albedo for the entire spectral band'                         , '-'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   prog_meta(iLookPROG%scalarSnowDepth)                 = var_info('scalarSnowDepth'                , 'total snow depth'                                                 , 'm'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   prog_meta(iLookPROG%scalarSWE)                       = var_info('scalarSWE'                      , 'snow water equivalent'                                            , 'kg m-2'          , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
-  prog_meta(iLookPROG%scalarSfcMeltPond)               = var_info('scalarSfcMeltPond'              , 'ponded water caused by melt of the "snow without a layer"'        , 'kg m-2'          , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! state variables for glacier
   prog_meta(iLookPROG%glacMass4AreaChange)             = var_info('glacMass4AreaChange'            , 'since updateJulDay glacier layers together mass change'           , 'kg m-2'          , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   prog_meta(iLookPROG%scalarGlceWE)                    = var_info('scalarGlceWE'                   , 'glacier ice (not snow) water equivalent change over simulation'   , 'kg m-2'          , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
@@ -393,6 +392,8 @@ subroutine popMetadat(err,message)
   prog_meta(iLookPROG%mLayerEnthalpy)                  = var_info('mLayerEnthalpy'                 , 'enthalpy of the layers'                                           , 'J m-3'           , get_ixVarType('midToto'), iMissVec, iMissVec, .false.)
   ! other state variables
   prog_meta(iLookPROG%scalarAquiferStorage)            = var_info('scalarAquiferStorage'           , 'water required to bring aquifer to the bottom of the soil profile', 'm'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
+  prog_meta(iLookPROG%scalarCanopyAirVPlast)           = var_info('scalarCanopyAirVPlast'          , 'canopy air vapor pressure at the end of the data step'            , 'Pa'              , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
+  prog_meta(iLookPROG%mLayerEnthTempLast)              = var_info('mLayerEnthTempLast'             , 'temperature component of enthalpy at the end of the data step'    , 'J m-3'           , get_ixVarType('midToto'), iMissVec, iMissVec, .false.)
   prog_meta(iLookPROG%scalarSurfaceTemp)               = var_info('scalarSurfaceTemp'              , 'surface temperature (just a copy of the upper-layer temperature)' , 'K'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! define coordinate variables
   prog_meta(iLookPROG%mLayerDepth)                     = var_info('mLayerDepth'                    , 'depth of each layer'                                              , 'm'               , get_ixVarType('midToto'), iMissVec, iMissVec, .false.)
@@ -538,6 +539,7 @@ subroutine popMetadat(err,message)
   ! frozen ground
   diag_meta(iLookDIAG%scalarFrostTableDepth)           = var_info('scalarFrostTableDepth'          , 'depth to the top of the shallowest frozen soil layer'             , 'm'               , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   diag_meta(iLookDIAG%scalarActiveLayerDepth)          = var_info('scalarActiveLayerDepth'         , 'thickness of the soil above the perennially frozen ground below it', 'm'              , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
+  diag_meta(iLookDIAG%scalarSfcMeltPond)               = var_info('scalarSfcMeltPond'              , 'ponded water caused by melt of the "snow without a layer"'        , 'kg m-2'          , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! -----
   ! * local model fluxes...
   ! -----------------------
@@ -650,6 +652,7 @@ subroutine popMetadat(err,message)
   flux_meta(iLookFLUX%mLayerColumnInflowNrg)           = var_info('mLayerColumnInflowNrg'          , 'heat the lateral inflow carries into each soil layer, above freezing', 'W'          , get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
   flux_meta(iLookFLUX%mLayerLatInflowNrgFlux)          = var_info('mLayerLatInflowNrgFlux'         , 'energy source in each soil layer from the lateral inflow, at its own temperature', 'J m-3 s-1', get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
   flux_meta(iLookFLUX%mLayerSoilAdvNrgFlux)            = var_info('mLayerSoilAdvNrgFlux'           , 'energy source in each soil layer from the water entering it from above and below', 'J m-3 s-1', get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
+  flux_meta(iLookFLUX%scalarRunoffMatHeat)             = var_info('scalarRunoffMatHeat'            , 'heat the surface runoff takes up running through thawed soil over frozen ground', 'W m-2', get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! -----
   ! * local flux derivatives...
   ! ---------------------------
@@ -763,6 +766,7 @@ subroutine popMetadat(err,message)
   deriv_meta(iLookDERIV%dSoilAdv_dqBelow)           = var_info('dSoilAdv_dqBelow'          , 'derivative of the soil advective energy source w.r.t. the water flux through the base of the layer', 'J m-4', get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
   deriv_meta(iLookDERIV%dCanopyAdv_dNet)           = var_info('dCanopyAdv_dNet'          , 'derivative of the canopy advective energy source w.r.t. the net canopy liquid flux', 'J kg-1', get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   deriv_meta(iLookDERIV%dSoilAdv_dCanLiq)           = var_info('dSoilAdv_dCanLiq'          , 'derivative of the top soil layer advective energy source w.r.t. canopy liquid water', 'J kg-1 m-1 s-1', get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
+  deriv_meta(iLookDERIV%dSoilAdv_dqMat)             = var_info('dSoilAdv_dqMat'            , 'derivative of the soil advective energy source w.r.t. the surface runoff running through the layer', 'J m-4', get_ixVarType('midSoil'), iMissVec, iMissVec, .false.)
   ! -----
   ! * basin-wide runoff and aquifer fluxes...
   ! -----------------------------------------
@@ -794,6 +798,7 @@ subroutine popMetadat(err,message)
   bvar_meta(iLookBVAR%glacFirnRunoffFuture)    = var_info('glacFirnRunoffFuture'   , 'per glacier firn reservoir runoff in future time steps'        , 'm s-1' , get_ixVarType('glacier'), iMissVec, iMissVec, .false.)
   bvar_meta(iLookBVAR%glacierRoutedRunoff)     = var_info('glacierRoutedRunoff'    , 'lapsed glacier runoff'                                         , 'm s-1' , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   bvar_meta(iLookBVAR%basin__GlacierMassChange)= var_info('basin__GlacierMassChange', 'glacier mass change per unit glacier area'                    , 'kg m-2 s-1', get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
+  bvar_meta(iLookBVAR%basin__AreaWaterDebt)    = var_info('basin__AreaWaterDebt'   , 'water the runoff owes to area changes'                         , 'm'     , get_ixVarType('scalarv'), iMissVec, iMissVec, .false.)
   ! -----
   ! * basin glacier grids
   ! -----------------------------------------

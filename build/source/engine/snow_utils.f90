@@ -27,12 +27,13 @@ USE nr_type
 USE multiconst,only:&
                     Tfreeze,      & ! temperature at freezing              (K)
                     lambda_air,   & ! thermal conductivity of air          (J s-1 m-1)
-                    lambda_ice      ! thermal conductivity of ice          (J s-1 m-1)
+                    lambda_ice,   & ! thermal conductivity of ice          (J s-1 m-1)
+                    iden_ice        ! intrinsic density of ice             (kg m-3)
 
 ! model decisions
 USE globalData,only:model_decisions        ! model decision structure
 USE var_lookup,only:iLookDECISIONS         ! named variables for elements of the decision structure
-USE mDecisions_module,only:Yen1965,Mellor1977,Jordan1991 ! named variables defining thermal conductivity options
+USE mDecisions_module,only:Yen1965,Mellor1977,Jordan1991,Sturm1997 ! named variables defining thermal conductivity options
 
 ! privacy
 implicit none
@@ -105,12 +106,15 @@ end function dFracLiq_dTk
 ! ***********************************************************************************************************
 ! public subroutine tcond_snow: compute thermal conductivity of snow
 ! ***********************************************************************************************************
-subroutine tcond_snow(BulkDenIce,thermlcond,err,message)
+subroutine tcond_snow(BulkDenIce,thermlcond,err,message,dThermlcond_dDen)
   implicit none
   real(rkind),intent(in)      :: BulkDenIce     ! bulk density of ice (kg m-3)
   real(rkind),intent(out)     :: thermlcond     ! thermal conductivity of snow (W m-1 K-1)
   integer(i4b),intent(out) :: err            ! error code
   character(*),intent(out) :: message        ! error message
+  real(rkind),intent(out),optional :: dThermlcond_dDen ! derivative of conductivity with ice density (W m2 K-1 kg-1), Sturm1997 only
+  real(rkind),parameter    :: denLow=156._rkind, denHigh=600._rkind ! limits of the Sturm et al. (1997) quadratic (kg m-3)
+  real(rkind)              :: kHigh,dk_dDen    ! Sturm conductivity at denHigh, and its derivative with density
   ! initialize error control
   err=0; message="tcond_snow/"
   ! compute thermal conductivity of snow
@@ -119,6 +123,19 @@ subroutine tcond_snow(BulkDenIce,thermlcond,err,message)
   case(Mellor1977);   thermlcond = 2.576d-6 * BulkDenIce**2_i4b + 7.4d-2      ! Mellor (1977)
   case(Jordan1991);   thermlcond = lambda_air + (7.75d-5*BulkDenIce + 1.105d-6*(BulkDenIce**2_i4b)) &
                                     * (lambda_ice-lambda_air)                ! Jordan (1991)
+  case(Sturm1997)  ! Sturm et al. (1997) eq. 5 in g cm-3, linear below 156 kg m-3, linear to ice above 600 kg m-3
+    if(BulkDenIce < denLow)then
+      thermlcond = 0.023_rkind + 0.234d-3*BulkDenIce
+      dk_dDen    = 0.234d-3
+    elseif(BulkDenIce <= denHigh)then
+      thermlcond = 0.138_rkind - 1.01d-3*BulkDenIce + 3.233d-6*BulkDenIce**2_i4b
+      dk_dDen    = -1.01d-3 + 6.466d-6*BulkDenIce
+    else
+      kHigh      = 0.138_rkind - 1.01d-3*denHigh + 3.233d-6*denHigh**2_i4b
+      dk_dDen    = (lambda_ice - kHigh)/(iden_ice - denHigh)
+      thermlcond = kHigh + dk_dDen*(BulkDenIce - denHigh)
+    end if
+    if(present(dThermlcond_dDen)) dThermlcond_dDen = dk_dDen
   case default
     err=10; message=trim(message)//"unknownOption"; return
   end select

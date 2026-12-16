@@ -849,7 +849,6 @@ MODULE data_types
 
  type, public :: out_type_diagv_node ! intent(out) data
    ! output: derivative in the soil water characteristic
-   real(rkind)            :: scalardPsi_dTheta         ! derivative in the soil water characteristic
    real(rkind)            :: scalardTheta_dPsi         ! derivative in the soil water characteristic
    ! output: transmittance
    real(rkind)            :: scalarHydCond             ! hydraulic conductivity at layer mid-points (m s-1)

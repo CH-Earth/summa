@@ -40,6 +40,7 @@ module nsga2
 
   public :: nondominated_sort
   public :: nondominated_set
+  public :: count_improving
   public :: crowding_distance
   public :: select_survivors
   public :: make_offspring
@@ -100,6 +101,35 @@ contains
     enddo
 
   end function nondominated_set
+
+  ! **************************************************************************************************
+  ! Count the new members that dominate some member of the old front by more than a relative tolerance
+  ! in at least one objective: the tolerance is tol times that objective's range over the old front, or
+  ! times its magnitude when the front has no range. Members merely filling gaps in the front do not count.
+  ! **************************************************************************************************
+  integer(i4b) function count_improving(front,new,tol) result(nImprove)
+    implicit none
+    real(rkind), intent(in) :: front(:,:)        ! old front objectives (nObjective,nFront), smaller is better
+    real(rkind), intent(in) :: new(:,:)          ! new members' objectives (nObjective,nNew)
+    real(rkind), intent(in) :: tol               ! relative tolerance
+    real(rkind)  :: margin(size(front,1))        ! improvement that counts in each objective
+    integer(i4b) :: i,j,k
+
+    do k=1,size(front,1)
+      margin(k)=tol*(maxval(front(k,:))-minval(front(k,:)))
+      if(margin(k) <= 0._rkind) margin(k)=tol*abs(front(k,1))
+    enddo
+    nImprove=0
+    do i=1,size(new,2)
+      do j=1,size(front,2)
+        if(all(new(:,i) <= front(:,j)) .and. any(new(:,i) < front(:,j)-margin))then
+          nImprove=nImprove+1
+          exit
+        endif
+      enddo
+    enddo
+
+  end function count_improving
 
   ! **************************************************************************************************
   ! Crowding distance of each member within its front: the sum over objectives of the normalized gap

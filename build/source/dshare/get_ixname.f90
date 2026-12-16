@@ -249,6 +249,7 @@ contains
   case('tempCritRain'             ); get_ixParam = iLookPARAM%tempCritRain           ! critical temperature where precipitation is rain (K)
   case('tempRangeTimestep'        ); get_ixParam = iLookPARAM%tempRangeTimestep      ! temperature range over the time step (K)
   case('frozenPrecipMultip'       ); get_ixParam = iLookPARAM%frozenPrecipMultip     ! frozen precipitation multiplier (-)
+  case('liquidPrecipMultip'       ); get_ixParam = iLookPARAM%liquidPrecipMultip     ! rainfall multiplier (-)
   case('precipElevGrad'           ); get_ixParam = iLookPARAM%precipElevGrad         ! fractional change in precipitation per metre above the HRU elevation (m-1)
   ! freezing curve for snow
   case('snowfrz_scale'            ); get_ixParam = iLookPARAM%snowfrz_scale          ! scaling parameter for the freezing curve for snow (K-1)
@@ -477,7 +478,6 @@ contains
  ! get the index of the named variables
  select case(trim(varName))
   ! variables for time stepping
-  case('dt_init'                        ); get_ixProg = iLookPROG%dt_init                          ! length of initial time step at start of next data interval (s)
   ! state variables for vegetation
   case('scalarCanopyIce'                ); get_ixProg = iLookPROG%scalarCanopyIce                  ! mass of ice on the vegetation canopy (kg m-2)
   case('scalarCanopyLiq'                ); get_ixProg = iLookPROG%scalarCanopyLiq                  ! mass of liquid water on the vegetation canopy (kg m-2)
@@ -489,7 +489,6 @@ contains
   case('scalarSnowAlbedo'               ); get_ixProg = iLookPROG%scalarSnowAlbedo                 ! snow albedo for the entire spectral band (-)
   case('scalarSnowDepth'                ); get_ixProg = iLookPROG%scalarSnowDepth                  ! total snow depth (m)
   case('scalarSWE'                      ); get_ixProg = iLookPROG%scalarSWE                        ! snow water equivalent (kg m-2)
-  case('scalarSfcMeltPond'              ); get_ixProg = iLookPROG%scalarSfcMeltPond                ! ponded water caused by melt of the "snow without a layer" (kg m-2)
   ! state variables for glacier
   case('glacMass4AreaChange'            ); get_ixProg = iLookPROG%glacMass4AreaChange              ! since updateJulDay glacier layers together mass change (kg m-2)
   case('scalarGlceWE'                   ); get_ixProg = iLookPROG%scalarGlceWE                     ! glacier ice (not snow) water equivalent change over simulation (kg m-2)
@@ -505,6 +504,8 @@ contains
   case('mLayerEnthalpy'                 ); get_ixProg = iLookPROG%mLayerEnthalpy                   ! enthalpy of the layers (J m-3)
   ! other state variables
   case('scalarAquiferStorage'           ); get_ixProg = iLookPROG%scalarAquiferStorage             ! relative aquifer storage -- above bottom of the soil profile (m)
+  case('scalarCanopyAirVPlast'          ); get_ixProg = iLookPROG%scalarCanopyAirVPlast            ! canopy air vapor pressure at the end of the data step (Pa)
+  case('mLayerEnthTempLast'             ); get_ixProg = iLookPROG%mLayerEnthTempLast               ! temperature component of enthalpy at the end of the data step (J m-3)
   case('scalarSurfaceTemp'              ); get_ixProg = iLookPROG%scalarSurfaceTemp                ! surface temperature (K)
   ! coordinate variables
   case('mLayerDepth'                    ); get_ixProg = iLookPROG%mLayerDepth                      ! depth of each layer (m)
@@ -667,6 +668,7 @@ contains
   case('scalarFrostTableDepth'          ); get_ixDiag = iLookDIAG%scalarFrostTableDepth            ! depth to the top of the shallowest frozen soil layer (m)
   case('scalarActiveLayerDepth'         ); get_ixDiag = iLookDIAG%scalarActiveLayerDepth           ! thickness of the soil above the perennially frozen ground below it (m)
   ! get to here if cannot find the variable
+  case('scalarSfcMeltPond'              ); get_ixDiag = iLookDIAG%scalarSfcMeltPond                ! ponded water caused by melt of the "snow without a layer" (kg m-2)
   case default
    get_ixDiag = integerMissing
  end select
@@ -793,6 +795,7 @@ contains
   case('mLayerColumnInflowNrg'          ); get_ixFlux = iLookFLUX%mLayerColumnInflowNrg            ! heat the lateral inflow carries into each soil layer, above freezing (W)
   case('mLayerLatInflowNrgFlux'         ); get_ixFlux = iLookFLUX%mLayerLatInflowNrgFlux           ! energy source in each soil layer from the lateral inflow (J m-3 s-1)
   case('mLayerSoilAdvNrgFlux'           ); get_ixFlux = iLookFLUX%mLayerSoilAdvNrgFlux             ! energy source in each soil layer from water entering from above and below (J m-3 s-1)
+  case('scalarRunoffMatHeat'            ); get_ixFlux = iLookFLUX%scalarRunoffMatHeat              ! heat the surface runoff takes up running through thawed soil over frozen ground (W m-2)
   ! return missing if variable not found
   case default
    get_ixFlux = integerMissing
@@ -920,6 +923,7 @@ contains
   case('dSoilAdv_dqBelow'               ); get_ixDeriv = iLookDERIV%dSoilAdv_dqBelow                ! derivative of the soil advective energy source w.r.t. the water flux through the base of the layer
   case('dCanopyAdv_dNet'                ); get_ixDeriv = iLookDERIV%dCanopyAdv_dNet                 ! derivative of the canopy advective energy source w.r.t. the net canopy liquid flux
   case('dSoilAdv_dCanLiq'               ); get_ixDeriv = iLookDERIV%dSoilAdv_dCanLiq                ! derivative of the top soil layer advective energy source w.r.t. canopy liquid water
+  case('dSoilAdv_dqMat'                 ); get_ixDeriv = iLookDERIV%dSoilAdv_dqMat                  ! derivative of the soil advective energy source w.r.t. the surface runoff running through the layer
 
   case default
    get_ixDeriv = integerMissing
@@ -1107,6 +1111,7 @@ contains
   case('glacFirnRunoffFuture'          ); get_ixBvar = iLookBVAR%glacFirnRunoffFuture            ! per glacier firn reservoir runoff in future time steps (m s-1)
   case('glacierRoutedRunoff'           ); get_ixBvar = iLookBVAR%glacierRoutedRunoff             ! lapsed glacier runoff (m s-1)
   case('basin__GlacierMassChange'      ); get_ixBvar = iLookBVAR%basin__GlacierMassChange        ! glacier mass change per unit glacier area (kg m-2 s-1)
+  case('basin__AreaWaterDebt'          ); get_ixBvar = iLookBVAR%basin__AreaWaterDebt            ! water the runoff owes to area changes (m)
   ! get to here if cannot find the variable
   case default
    get_ixBvar = integerMissing

@@ -523,6 +523,7 @@ subroutine fluxJacAdd(&
     dSoilAdv_dqBelow             => deriv_data%var(iLookDERIV%dSoilAdv_dqBelow)%dat                ,& ! intent(in): [dp(:)]  derivative w.r.t. the water flux through the base of the layer
     dCanopyAdv_dNet              => deriv_data%var(iLookDERIV%dCanopyAdv_dNet)%dat(1)              ,& ! intent(in): [dp]     derivative of the canopy advective energy source w.r.t. the net canopy liquid flux
     dSoilAdv_dCanLiq             => deriv_data%var(iLookDERIV%dSoilAdv_dCanLiq)%dat(1)             ,& ! intent(in): [dp]     derivative of the top soil layer advective energy source w.r.t. canopy liquid water
+    dSoilAdv_dqMat               => deriv_data%var(iLookDERIV%dSoilAdv_dqMat)%dat                  ,& ! intent(in): [dp(:)]  derivative w.r.t. the surface runoff running through the layer
     dSoilAdv_dTempBelow          => deriv_data%var(iLookDERIV%dSoilAdv_dTempBelow)%dat             ,& ! intent(in): [dp(:)]  derivative w.r.t. the temperature of the layer below
     ! derivatives in soil transpiration w.r.t. canopy state variables
     mLayerdTrans_dTCanair        => deriv_data%var(iLookDERIV%mLayerdTrans_dTCanair)%dat           ,& ! intent(in): [dp(:)]  derivatives in the soil layer transpiration flux w.r.t. canopy air temperature
@@ -846,6 +847,11 @@ subroutine fluxJacAdd(&
             call addElement(aJac,full,ixSoilOnlyHyd(1),ixSnLaSoGlHyd(pLayer),-(dt/mLayerDepth(nSnow+nLake+1))*scalarSoilControl*iLayerLiqFluxSnLaGlDeriv(pLayer)*convLiq2tot*surfKeep)
             ! heat of the infiltrating water
             call addElement(aJac,full,ixSoilOnlyNrg(1),ixSnLaSoGlHyd(pLayer),-dt*dSoilAdv_dqAbove(1)*scalarSoilControl*iLayerLiqFluxSnLaGlDeriv(pLayer)*convLiq2tot)
+            ! heat of the surface runoff, the rest of that water, running through thawed layers
+            do kLayer=1,nSoil
+              if(dSoilAdv_dqMat(kLayer)/=0._rkind) call addElement(aJac,full,ixSoilOnlyNrg(kLayer),ixSnLaSoGlHyd(pLayer), &
+                                                     -dt*dSoilAdv_dqMat(kLayer)*(1._rkind - scalarSoilControl)*iLayerLiqFluxSnLaGlDeriv(pLayer)*convLiq2tot)
+            end do
           endif
         end do ! (looping through snow/lake layers above soil until non-dense layer)
       endif ! (if snow or lake present above soil)
@@ -983,6 +989,11 @@ subroutine fluxJacAdd(&
             call addElement(aJac,full,ixSoilOnlyHyd(1),ixSnLaSoGlNrg(pLayer),-(dt/mLayerDepth(nSnow+nLake+1))*scalarSoilControl*iLayerLiqFluxSnLaGlDeriv(pLayer)*mLayerdTheta_dTk(pLayer)*surfKeep)
             ! heat of the infiltrating water
             call addElement(aJac,full,ixSoilOnlyNrg(1),ixSnLaSoGlNrg(pLayer),-dt*dSoilAdv_dqAbove(1)*scalarSoilControl*iLayerLiqFluxSnLaGlDeriv(pLayer)*mLayerdTheta_dTk(pLayer))
+            ! heat of the surface runoff, the rest of that water, running through thawed layers
+            do kLayer=1,nSoil
+              if(dSoilAdv_dqMat(kLayer)/=0._rkind) call addElement(aJac,full,ixSoilOnlyNrg(kLayer),ixSnLaSoGlNrg(pLayer), &
+                                                     -dt*dSoilAdv_dqMat(kLayer)*(1._rkind - scalarSoilControl)*iLayerLiqFluxSnLaGlDeriv(pLayer)*mLayerdTheta_dTk(pLayer))
+            end do
           endif
         end do ! (looping through snow/lake layers above soil until non-dense layer)
       endif ! (if snow or lake present above soil)
@@ -1031,6 +1042,14 @@ subroutine fluxJacAdd(&
           end do
         endif
 
+        ! - include derivatives of the surface runoff running through the layer, the water that does not infiltrate
+        if(dSoilAdv_dqMat(iLayer)/=0._rkind .and. all(dq_dHydStateLayerSurfVec/=realMissing) .and. all(dq_dNrgStateLayerSurfVec/=realMissing))then
+          do pLayer=1,nSoil
+            call addElement(aJac,full,nrgState,ixSoilOnlyHyd(pLayer),dt*dSoilAdv_dqMat(iLayer)*dq_dHydStateLayerSurfVec(pLayer))
+            call addElement(aJac,full,nrgState,ixSoilOnlyNrg(pLayer),dt*dSoilAdv_dqMat(iLayer)*dq_dNrgStateLayerSurfVec(pLayer))
+          end do
+        endif
+
         ! - include derivatives of the water entering from below
         call addElement(aJac,full,nrgState,watState,-dt*dSoilAdv_dqBelow(iLayer)*dq_dHydStateAbove(iLayer))
         call addElement(aJac,full,nrgState,nrgState,-dt*dSoilAdv_dqBelow(iLayer)*dq_dNrgStateAbove(iLayer))
@@ -1054,6 +1073,14 @@ subroutine fluxJacAdd(&
         if(ixSoilOnlyNrg(1)/=integerMissing)then
           call addElement(aJac,full,ixSoilOnlyNrg(1),ixVegNrg,-dt*(dSoilAdv_dTempAbove(1) + dSoilAdv_dCanLiq*dCanLiq_dTcanopy))
           call addElement(aJac,full,ixSoilOnlyNrg(1),ixVegHyd,-dt*dSoilAdv_dCanLiq*scalarFracLiqVeg)
+        endif
+        ! the drip that does not infiltrate runs through the thawed layers
+        if(ixSoilOnlyHyd(1)/=integerMissing)then
+          do kLayer=1,nSoil
+            if(dSoilAdv_dqMat(kLayer)==0._rkind) cycle
+            call addElement(aJac,full,ixSoilOnlyNrg(kLayer),ixVegNrg,-dt*dSoilAdv_dqMat(kLayer)*(1._rkind - scalarSoilControl)*scalarCanopyLiqDeriv/iden_water*dCanLiq_dTcanopy)
+            call addElement(aJac,full,ixSoilOnlyNrg(kLayer),ixVegHyd,-dt*dSoilAdv_dqMat(kLayer)*(1._rkind - scalarSoilControl)*scalarCanopyLiqDeriv/iden_water*scalarFracLiqVeg)
+          end do
         endif
       endif
     endif ! (if computing vegetation fluxes)

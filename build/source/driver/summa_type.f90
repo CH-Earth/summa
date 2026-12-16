@@ -201,7 +201,6 @@ type, public :: summa1_type_dec
     type(gru_hru_double)             :: dparStruct                 ! x%gru(:)%hru(:)%var(:) -- default model parameters
     ! define the run-time variables
     type(gru_hru_i)                  :: computeVegFlux             ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
-    type(gru_hru_dom_d)              :: dt_init                    ! used to initialize the length of the sub-step for each HRU
     type(gru_hru_d)                  :: upArea                     ! area upslope of each HRU
     ! GRU and HRU dimensions (this rank)
     integer(i4b)                     :: nGRU_local = 0             ! number of GRUs assigned to this rank

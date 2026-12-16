@@ -31,7 +31,7 @@ canopySrad                      BeersLaw        ! (19) choice of canopy shortwav
 alb_method                      conDecay        ! (20) choice of albedo representation
 compaction                      anderson        ! (21) choice of compaction routine
 snowLayers                      CLM_2010        ! (22) choice of method to combine and sub-divide snow layers
-thCondSnow                      jrdn1991        ! (23) choice of thermal conductivity representation for snow
+thCondSnow                      strm1997        ! (23) choice of thermal conductivity representation for snow
 thCondSoil                      funcSoilWet     ! (24) choice of thermal conductivity representation for soil
 spatial_gw                      localColumn     ! (25) choice of method for the spatial representation of groundwater
 subRouting                      timeDlay        ! (26) choice of method for sub-grid routing
