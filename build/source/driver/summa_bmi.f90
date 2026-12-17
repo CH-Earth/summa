@@ -265,7 +265,7 @@ module summabmi
   data output_items(16) /'land_surface_water__baseflow_volume_flux'/
   data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/      ! runoff in m h-1 for ngen and t-route
 
-  integer(i4b)                 :: live_models = 0         ! initialized BMI instances sharing snow tables
+  integer(i4b)                 :: liveModels = 0          ! initialized BMI instances sharing snow tables
   character(len=1024)          :: case_file_manager = ''  ! file-manager path for the process's BMI case
 
   ! ---------------------------------------------------------------------------------------
@@ -385,7 +385,7 @@ module summabmi
      this%model%summa1_struc(n)%gru_struc = gru_struc
      allocate(this%model%ptr_buffer(this%model%summa1_struc(n)%nHRU_local))
      allocate(this%model%iptr_buffer)
-     live_models = live_models + 1
+     liveModels = liveModels + 1
 #if defined(NGEN_FORCING_ACTIVE) && defined(NGEN_OUTPUT_ACTIVE)
      case_file_manager = trim(file_manager)
 #endif
@@ -641,8 +641,8 @@ module summabmi
      ! Serialize the count and table reset so concurrent finalizations cannot
      ! free lookup tables while another initialized instance still uses them.
      !$omp critical(summa_bmi_finalize)
-     if(this%model%timeStep>0) live_models = live_models - 1
-     if(live_models==0) call T2H_lookup_reset()
+     if(this%model%timeStep>0) liveModels = liveModels - 1
+     if(liveModels==0) call T2H_lookup_reset()
      !$omp end critical(summa_bmi_finalize)
 
      this%model%timeStep = 0
