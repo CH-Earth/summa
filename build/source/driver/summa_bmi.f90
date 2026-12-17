@@ -35,7 +35,6 @@ module summabmi
   USE summa_type, only: summa1_type_dec                       ! master summa data type
   USE summa_type, only: config_info                           ! summa configuration settings
   USE build_options, only: ngen_active, ngen_output_active    ! build-time option flags
-  USE data_types, only: gru2hru_map                           ! mapping between the GRUs and HRUs
   USE data_types, only: hru2gru_map                           ! mapping between the GRUs and HRUs
   USE data_types, only: model_options                         ! the model decision structure
   USE data_types, only: var_info                              ! metadata for variables in each model structure
@@ -107,7 +106,6 @@ module summabmi
   type :: summa_model
      integer(i4b)                       :: timeStep                          ! index of model time step
      type(summa1_type_dec), allocatable :: summa1_struc(:)                   ! master summa data structure
-     type(gru2hru_map), allocatable     :: gru_struc(:)                      ! HRU information for given GRU
      type(hru2gru_map), allocatable     :: index_map(:)                      ! GRU information for given HRU
      type(model_options)                :: model_decisions(maxvarDecisions)  ! the model decisions, could change if different decisions for different GRUs
      character(len=256)                 :: fileout, output_fileSuffix        ! output filename and suffix
@@ -331,7 +329,6 @@ module summabmi
      allocate(this%model%iptr_buffer)
 
      ! get global variables that are constants throughout the model simulation
-     this%model%gru_struc = gru_struc
      this%model%index_map = index_map
      this%model%model_decisions = model_decisions
      this%model%output_fileSuffix = output_fileSuffix
@@ -381,7 +378,7 @@ module summabmi
      integer :: bmi_status
 
      ! get global variables that are constants throughout the model simulation
-     gru_struc = this%model%gru_struc
+     gru_struc = this%model%summa1_struc(n)%gru_struc
      index_map = this%model%index_map
      model_decisions = this%model%model_decisions
      output_fileSuffix = this%model%output_fileSuffix
