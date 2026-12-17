@@ -257,13 +257,13 @@ module summabmi
   data output_items(8)  /'soil_water__mass'/
   data output_items(9)  /'land_vegetation_water__mass'/
   data output_items(10) /'land_surface_radiation~net~total__energy_flux'/
-  data output_items(11) /'land_atmosphere_heat~net~latent__energy_flux'/
-  data output_items(12) /'land_atmosphere_heat~net~sensible__energy_flux'/
+  data output_items(11) /'land_atmosphere_heat~net~latent__energy_flux'/   ! negative towards the atmosphere
+  data output_items(12) /'land_atmosphere_heat~net~sensible__energy_flux'/ ! negative towards the atmosphere
   data output_items(13) /'atmosphere_energy~net~total__energy_flux'/
   data output_items(14) /'land_vegetation_energy~net~total__energy_flux'/
   data output_items(15) /'land_surface_energy~net~total__energy_flux'/
   data output_items(16) /'land_surface_water__baseflow_volume_flux'/
-  data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/
+  data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/      ! runoff in m h-1 for ngen and t-route
 
   integer(i4b)                 :: live_models = 0         ! initialized BMI instances sharing snow tables
   character(len=1024)          :: case_file_manager = ''  ! file-manager path for the process's BMI case
