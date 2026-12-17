@@ -235,7 +235,7 @@ module summabmi
   ! stays valid after the call, so these cannot be the callers' own automatic arrays.
   real,    target, allocatable :: ptr_buffer(:)
   integer, target              :: iptr_buffer
-  integer(i4b)        :: live_models = 0         ! initialized BMI instances sharing snow tables
+  integer(i4b)                 :: live_models = 0         ! initialized BMI instances sharing snow tables
 
   ! ---------------------------------------------------------------------------------------
   contains
