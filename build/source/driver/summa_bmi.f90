@@ -234,27 +234,27 @@ module summabmi
 
   ! Initialize the shared BMI variable names once so concurrent queries can return
   ! the lists without writing to shared arrays.
-  data input_items(1) /'atmosphere_water__precipitation_mass_flux'/
-  data input_items(2) /'land_surface_air__temperature'/
-  data input_items(3) /'atmosphere_air_water~vapor__relative_saturation'/
+  data input_items(1)   /'atmosphere_water__precipitation_mass_flux'/
+  data input_items(2)   /'land_surface_air__temperature'/
+  data input_items(3)   /'atmosphere_air_water~vapor__relative_saturation'/
 #ifdef NGEN_ACTIVE
-  data input_items(4) /'land_surface_wind__x_component_of_velocity'/
-  data input_items(8) /'land_surface_wind__y_component_of_velocity'/
+  data input_items(4)   /'land_surface_wind__x_component_of_velocity'/
+  data input_items(8)   /'land_surface_wind__y_component_of_velocity'/
 #else
-  data input_items(4) /'land_surface_wind__speed'/
+  data input_items(4)   /'land_surface_wind__speed'/
 #endif
-  data input_items(5) /'land_surface_radiation~incoming~shortwave__energy_flux'/
-  data input_items(6) /'land_surface_radiation~incoming~longwave__energy_flux'/
-  data input_items(7) /'land_surface_air__pressure'/
-  data output_items(1) /'land_surface_water__runoff_volume_flux'/
-  data output_items(2) /'land_surface_water__evaporation_mass_flux'/
-  data output_items(3) /'land_vegetation_water__evaporation_mass_flux'/
-  data output_items(4) /'land_vegetation_water__transpiration_mass_flux'/
-  data output_items(5) /'snowpack__sublimation_mass_flux'/
-  data output_items(6) /'land_vegetation_water__sublimation_mass_flux'/
-  data output_items(7) /'snowpack_mass'/
-  data output_items(8) /'soil_water__mass'/
-  data output_items(9) /'land_vegetation_water__mass'/
+  data input_items(5)   /'land_surface_radiation~incoming~shortwave__energy_flux'/
+  data input_items(6)   /'land_surface_radiation~incoming~longwave__energy_flux'/
+  data input_items(7)   /'land_surface_air__pressure'/
+  data output_items(1)  /'land_surface_water__runoff_volume_flux'/
+  data output_items(2)  /'land_surface_water__evaporation_mass_flux'/
+  data output_items(3)  /'land_vegetation_water__evaporation_mass_flux'/
+  data output_items(4)  /'land_vegetation_water__transpiration_mass_flux'/
+  data output_items(5)  /'snowpack__sublimation_mass_flux'/
+  data output_items(6)  /'land_vegetation_water__sublimation_mass_flux'/
+  data output_items(7)  /'snowpack_mass'/
+  data output_items(8)  /'soil_water__mass'/
+  data output_items(9)  /'land_vegetation_water__mass'/
   data output_items(10) /'land_surface_radiation~net~total__energy_flux'/
   data output_items(11) /'land_atmosphere_heat~net~latent__energy_flux'/
   data output_items(12) /'land_atmosphere_heat~net~sensible__energy_flux'/
