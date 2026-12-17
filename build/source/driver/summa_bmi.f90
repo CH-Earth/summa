@@ -544,6 +544,8 @@ module summabmi
      ! write the model output
      if(.not.ngen_output_active)then
        call summa_writeOutputFiles(this%model%timeStep, this%model%summa1_struc(n), err, message)
+       ! Finalization needs the current file IDs even if only some files opened.
+       this%model%ncid = ncid
        if(err/=0)then
          write(*,'(a)') trim(message)
          return
@@ -560,7 +562,6 @@ module summabmi
      ! update global variables that change during the model simulation
      this%model%timeStep = this%model%timeStep + 1
      this%model%fileout = fileout
-     this%model%ncid = ncid
      this%model%nHRUrun = nHRUrun
      this%model%nGRUrun = nGRUrun
      this%model%maxDOM = maxDOM
