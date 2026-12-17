@@ -265,7 +265,6 @@ if (USE_OPENMP)
     list(APPEND FLAGS_ALL ${OpenMP_Fortran_FLAGS})
 endif()
 
-
 # Assemble all of the SUMMA sub-routines
 
 # SUMMA Source Files are defined in the CMakeLists.txt file in the subdirectory

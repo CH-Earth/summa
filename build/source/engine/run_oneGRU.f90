@@ -407,8 +407,8 @@ subroutine run_oneGRU(&
                    gruInfo%hruInfo(iHRU)%domCount, & ! intent(in):    total number of domains
                    gruInfo%hruInfo(iHRU)%domInfo,  & ! intent(inout): domain type and layer information
                    ! data structures (input)
-                   fracJulDay,                    & ! intent(in):    fractional days since the start of the year
-                   yearLength,                    & ! intent(in):    number of days in the current year
+                   fracJulDay,                     & ! intent(in):    fractional days since the start of the year
+                   yearLength,                     & ! intent(in):    number of days in the current year
                    typeHRU%hru(iHRU),              & ! intent(in):    local classification of soil veg etc. for each HRU
                    attrHRU%hru(iHRU),              & ! intent(in):    local attributes for each HRU
                    lookupHRU%hru(iHRU),            & ! intent(in):    local lookup tables for each HRU

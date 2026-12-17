@@ -133,13 +133,13 @@ module summabmi
      real(rkind)                        :: elapsedRestart                    ! elapsed time to read restart data
      real(rkind)                        :: elapsedRead                       ! elapsed time for the forcing data read
      real(rkind)                        :: elapsedWrite                      ! elapsed time for the stats/write
-     real(rkind)                        :: elapsedPhysics = 0._rkind         ! elapsed time for the physics (s)
+     real(rkind)                        :: elapsedPhysics    = 0._rkind      ! elapsed time for the physics (s)
      real(rkind)                        :: elapsedUpdateArea = 0._rkind      ! elapsed time for glacier and wetland area updates (s)
 
      ! Keep returned BMI pointers valid between calls without sharing buffers
      ! across instances.
      real, pointer                      :: ptr_buffer(:) => null()           ! instance-owned real BMI pointer buffer
-     integer, pointer                   :: iptr_buffer => null()             ! instance-owned integer BMI pointer buffer
+     integer, pointer                   :: iptr_buffer   => null()           ! instance-owned integer BMI pointer buffer
   end type summa_model
 
   type, extends (bmi) :: summa_bmi
@@ -235,27 +235,27 @@ module summabmi
 
   ! Initialize the shared BMI variable names once so concurrent queries can return
   ! the lists without writing to shared arrays.
-  data input_items(1) /'atmosphere_water__precipitation_mass_flux'/
-  data input_items(2) /'land_surface_air__temperature'/
-  data input_items(3) /'atmosphere_air_water~vapor__relative_saturation'/
+  data input_items(1)   /'atmosphere_water__precipitation_mass_flux'/
+  data input_items(2)   /'land_surface_air__temperature'/
+  data input_items(3)   /'atmosphere_air_water~vapor__relative_saturation'/
 #ifdef NGEN_ACTIVE
-  data input_items(4) /'land_surface_wind__x_component_of_velocity'/
-  data input_items(8) /'land_surface_wind__y_component_of_velocity'/
+  data input_items(4)   /'land_surface_wind__x_component_of_velocity'/
+  data input_items(8)   /'land_surface_wind__y_component_of_velocity'/
 #else
-  data input_items(4) /'land_surface_wind__speed'/
+  data input_items(4)   /'land_surface_wind__speed'/
 #endif
-  data input_items(5) /'land_surface_radiation~incoming~shortwave__energy_flux'/
-  data input_items(6) /'land_surface_radiation~incoming~longwave__energy_flux'/
-  data input_items(7) /'land_surface_air__pressure'/
-  data output_items(1) /'land_surface_water__runoff_volume_flux'/
-  data output_items(2) /'land_surface_water__evaporation_mass_flux'/
-  data output_items(3) /'land_vegetation_water__evaporation_mass_flux'/
-  data output_items(4) /'land_vegetation_water__transpiration_mass_flux'/
-  data output_items(5) /'snowpack__sublimation_mass_flux'/
-  data output_items(6) /'land_vegetation_water__sublimation_mass_flux'/
-  data output_items(7) /'snowpack_mass'/
-  data output_items(8) /'soil_water__mass'/
-  data output_items(9) /'land_vegetation_water__mass'/
+  data input_items(5)   /'land_surface_radiation~incoming~shortwave__energy_flux'/
+  data input_items(6)   /'land_surface_radiation~incoming~longwave__energy_flux'/
+  data input_items(7)   /'land_surface_air__pressure'/
+  data output_items(1)  /'land_surface_water__runoff_volume_flux'/
+  data output_items(2)  /'land_surface_water__evaporation_mass_flux'/
+  data output_items(3)  /'land_vegetation_water__evaporation_mass_flux'/
+  data output_items(4)  /'land_vegetation_water__transpiration_mass_flux'/
+  data output_items(5)  /'snowpack__sublimation_mass_flux'/
+  data output_items(6)  /'land_vegetation_water__sublimation_mass_flux'/
+  data output_items(7)  /'snowpack_mass'/
+  data output_items(8)  /'soil_water__mass'/
+  data output_items(9)  /'land_vegetation_water__mass'/
   data output_items(10) /'land_surface_radiation~net~total__energy_flux'/
   data output_items(11) /'land_atmosphere_heat~net~latent__energy_flux'/
   data output_items(12) /'land_atmosphere_heat~net~sensible__energy_flux'/
@@ -265,8 +265,8 @@ module summabmi
   data output_items(16) /'land_surface_water__baseflow_volume_flux'/
   data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/
 
-  integer(i4b)        :: live_models = 0         ! initialized BMI instances sharing snow tables
-  character(len=1024) :: case_file_manager = ''  ! file-manager path for the process's BMI case
+  integer(i4b)                 :: live_models = 0         ! initialized BMI instances sharing snow tables
+  character(len=1024)          :: case_file_manager = ''  ! file-manager path for the process's BMI case
 
   ! ---------------------------------------------------------------------------------------
   contains
@@ -501,15 +501,15 @@ module summabmi
 #ifdef NGEN_FORCING_ACTIVE
      ! Build the calling GRU's calendar without writing native forcing module state.
      currentJulDay = dJulianStart + &
-                    (data_step*real(this%model%timeStep-1,dp))/secprday
+                     (data_step*real(this%model%timeStep-1,dp))/secprday
      call createForcingTimeData(currentJulDay, this%model%summa1_struc(n)%timeStruct%var, err, message)
      if(err/=0)then
        write(*,'(a)') trim(message)
        return
      endif
      call setForcingCalendar(this%model%summa1_struc(n)%timeStruct%var, &
-                            this%model%summa1_struc(n)%forcStruct, &
-                            fracJulDay, yearLength, err, message)
+                             this%model%summa1_struc(n)%forcStruct,     &
+                             fracJulDay, yearLength, err, message)
 #else
      ! Read native forcing and capture its calendar for this physics call.
      call summa_readForcing(this%model%timeStep, this%model%summa1_struc(n), err, message)
@@ -526,7 +526,7 @@ module summabmi
        endif
      endif
      ! run the summa physics for one time step
-     call summa_runPhysics(this%model%timeStep, this%model%summa1_struc(n), &
+     call summa_runPhysics(this%model%timeStep, this%model%summa1_struc(n),              &
                            this%model%summa1_struc(n)%gru_struc, fracJulDay, yearLength, &
                            this%model%elapsedPhysics, this%model%elapsedUpdateArea, err, message)
      if(err/=0)then
@@ -873,9 +873,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: x
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate( &
-      gru_struc => this%model%summa1_struc(n)%gru_struc, & ! GRU-to-HRU mapping and layer counts
-      attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
@@ -896,9 +896,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: y
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate( &
-      gru_struc => this%model%summa1_struc(n)%gru_struc, & ! GRU-to-HRU mapping and layer counts
-      attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
@@ -919,9 +919,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: z
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate( &
-      gru_struc => this%model%summa1_struc(n)%gru_struc, & ! GRU-to-HRU mapping and layer counts
-      attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default

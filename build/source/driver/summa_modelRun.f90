@@ -55,7 +55,7 @@ contains
  ! ---------------------------------------------------------------------------------------
  ! data types
  USE nr_type                                                   ! variable types, etc.
- USE data_types, only: gru2hru_map                              ! GRU-to-HRU mapping and layer counts
+ USE data_types, only:gru2hru_map                               ! GRU-to-HRU mapping and layer counts
  USE summa_type, only:summa1_type_dec                           ! master summa data type
  ! subroutines and functions
  USE nr_utils_module,only:indexx                                ! sort vectors in ascending order
@@ -63,7 +63,7 @@ contains
  USE run_oneGRU_module,only:run_oneGRU                          ! module to run for one GRU
  USE time_utils_module,only:elapsedSec                          ! calculate the elapsed time
  ! global data
- USE globalData,only:model_decisions                           ! shared case model decisions
+ USE globalData,only:model_decisions                            ! shared case model decisions
  ! ---------------------------------------------------------------------------------------
  ! * variables
  ! ---------------------------------------------------------------------------------------
