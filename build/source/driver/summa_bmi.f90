@@ -235,7 +235,7 @@ module summabmi
   ! stays valid after the call, so these cannot be the callers' own automatic arrays.
   real,    target, allocatable :: ptr_buffer(:)
   integer, target              :: iptr_buffer
-  integer(i4b)                 :: live_models = 0         ! initialized BMI instances sharing snow tables
+  integer(i4b)                 :: liveModels = 0          ! initialized BMI instances sharing snow tables
 
   ! ---------------------------------------------------------------------------------------
   contains
@@ -326,7 +326,7 @@ module summabmi
      call summa_readRestart(this%model%summa1_struc(n), err, message)
      call handle_err(err, message)
 
-     live_models = live_models + 1
+     liveModels = liveModels + 1
 
      ! get global variables that are constants throughout the model simulation
      this%model%gru_struc = gru_struc
@@ -516,8 +516,8 @@ module summabmi
      ! Serialize the count and table reset so concurrent finalizations cannot
      ! free lookup tables while another initialized instance still uses them.
      !$omp critical(summa_bmi_finalize)
-     if(this%model%timeStep>0) live_models = live_models - 1
-     if(live_models==0) call T2H_lookup_reset()
+     if(this%model%timeStep>0) liveModels = liveModels - 1
+     if(liveModels==0) call T2H_lookup_reset()
      !$omp end critical(summa_bmi_finalize)
 
      this%model%timeStep = 0
