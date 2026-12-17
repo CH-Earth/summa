@@ -143,7 +143,7 @@ module summabmi
      ! Keep returned BMI pointers valid between calls without sharing buffers
      ! across instances.
      real, pointer                      :: ptr_buffer(:) => null()           ! instance-owned real BMI pointer buffer
-     integer, pointer                   :: iptr_buffer => null()             ! instance-owned integer BMI pointer buffer
+     integer, pointer                   :: iptr_buffer   => null()           ! instance-owned integer BMI pointer buffer
   end type summa_model
 
   type, extends (bmi) :: summa_bmi
@@ -772,9 +772,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: x
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate( &
-      gru_struc => this%model%summa1_struc(n)%gru_struc, & ! GRU-to-HRU mapping and layer counts
-      attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
@@ -795,9 +795,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: y
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate( &
-      gru_struc => this%model%summa1_struc(n)%gru_struc, & ! GRU-to-HRU mapping and layer counts
-      attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
@@ -818,9 +818,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: z
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate( &
-      gru_struc => this%model%summa1_struc(n)%gru_struc, & ! GRU-to-HRU mapping and layer counts
-      attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
