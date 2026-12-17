@@ -814,9 +814,9 @@ subroutine run_oneGRU(&
 
 contains
 
-  ! ************************************************************************************
+  ! ************************************************************************************************
   ! internal subroutine setGruErrorMessage: add the GRU context to an error
-  ! ************************************************************************************
+  ! ************************************************************************************************
   subroutine setGruErrorMessage(detail)
     character(*), intent(in) :: detail  ! error reported at the point of failure
 

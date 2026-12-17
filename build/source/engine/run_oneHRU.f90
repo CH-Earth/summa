@@ -232,9 +232,9 @@ subroutine run_oneHRU(&
 
 contains
 
-  ! ************************************************************************************
+  ! ************************************************************************************************
   ! internal subroutine setHruErrorMessage: add the current HRU and domain context to an error
-  ! ************************************************************************************
+  ! ************************************************************************************************
   subroutine setHruErrorMessage(detail)
     character(*), intent(in) :: detail  ! error reported at the point of failure
 
