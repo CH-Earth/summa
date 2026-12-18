@@ -17,6 +17,20 @@ same domains with SUMMA's built-in mizuRoute coupling instead (either a
 synthetic network, or the same real hydrofabric network for comparison against
 a t-route run), see [`../test_mizuroute/`](../test_mizuroute/README.md).
 
+## BMI failures
+
+[`test_bmi_failures.py`](test_bmi_failures.py) checks that the host receives `BMI_FAILURE` and can finalize the instance after each of three errors.
+
+- **Initialization.** The host passes a missing namelist to `initialize`.
+- **Update.** A directory at the Provo time step output path prevents SUMMA from creating the NetCDF file after it opens the daily file. The test checks that `update` returns with model time still at zero.
+- **Update until.** On a separate instance, the host calls `update_until` with a target of 7,200 seconds. The same output error occurs during the first hourly update. The test checks that `update_until` returns the failure with model time still at zero.
+
+Build the SUMMA BMI shared library (`libsummabmi.so` on Linux or `libsummabmi.dylib` on macOS) with `USE_NEXTGEN=ON`, `USE_NGEN_FORCING=ON`, and `USE_NGEN_OUTPUT=OFF` so that SUMMA writes its own output. The Python environment needs `netCDF4`, listed in `python_env/environment.yml`. Run the tests from this directory with the path to the shared library.
+
+```bash
+python test_bmi_failures.py /path/to/libsummabmi.dylib
+```
+
 ## Multiple BMI instances
 
 [`test_multiple_bmi_instances.py`](test_multiple_bmi_instances.py) runs two regression tests in one process. Each test compares model time and runoff exactly against a serial reference at every hourly update for 48 hours and prints its own `PASS` message.
