@@ -601,7 +601,7 @@ module summabmi
    end function summa_update_until
 
    ! *****************************************************************************
-   ! * release a BMI instance
+   ! * successful end (NOTE, NGEN does not call finalize)
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
      USE convertEnthalpyTemp_module, only: T2H_lookup_reset      ! release shared snow and ice lookup tables
@@ -676,22 +676,24 @@ module summabmi
      bmi_status = BMI_SUCCESS
    end function summa_output_item_count
 
-   ! List input variables using https://csdms.colorado.edu/wiki/CSDMS_Standard_Names
-   ! NGEN supplies both wind components in place of wind speed.
+   ! List output variables standardized as "https://csdms.colorado.edu/wiki/CSDMS_Standard_Names"
+   ! These are the inputs we will need if we do not want to call read_force inside summa_forcing.f90
+   ! NGEN uses two component wind and a time vector that is not currently separable
+   !   (compute wind speed from the two components and time from start time and hourly step assumption)
    function summa_input_var_names(this, names) result (bmi_status)
-     class (summa_bmi), intent(in)       :: this       ! calling BMI instance
-     character (*), pointer, intent(out) :: names(:)   ! shared BMI variable names
-     integer                             :: bmi_status ! BMI return status
+     class (summa_bmi), intent(in) :: this
+     character (*), pointer, intent(out) :: names(:)
+     integer :: bmi_status
 
      names => input_items
      bmi_status = BMI_SUCCESS
    end function summa_input_var_names
 
-   ! List output variables using https://csdms.colorado.edu/wiki/CSDMS_Standard_Names
+   ! List output variables standardized as "https://csdms.colorado.edu/wiki/CSDMS_Standard_Names"
    function summa_output_var_names(this, names) result (bmi_status)
-     class (summa_bmi), intent(in)       :: this       ! calling BMI instance
-     character (*), pointer, intent(out) :: names(:)   ! shared BMI variable names
-     integer                             :: bmi_status ! BMI return status
+     class (summa_bmi), intent(in) :: this
+     character (*), pointer, intent(out) :: names(:)
+     integer :: bmi_status, i
 
      names => output_items
      bmi_status = BMI_SUCCESS
