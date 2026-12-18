@@ -345,8 +345,10 @@ subroutine summa_paramUpdate(summa1_struc, err, message)
  ! ---------------------------------------------------------------------------------------
  err=0; message='summa_paramUpdate/'
 
- ! free the snow/ice look-up tables built from previous parameter values (every HRU is re-pointed below)
+ ! Other BMI instances may still reference the shared snow and ice tables.
+#ifndef NGEN_ACTIVE
  call T2H_lookup_reset()
+#endif
 
  ! *****************************************************************************
  ! *** compute derived model variables for the basin as a whole

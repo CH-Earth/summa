@@ -520,6 +520,7 @@ contains
   ! **************************************************************************************************
   subroutine init_config(config, err, message)
     USE summaFileManager, only: OUTPUT_PATH
+    USE summaFileManager, only: STATE_PATH               ! optional directory for initial conditions and restart files
     USE summa_util,       only: getCommandArguments
     USE summaFileManager, only: summa_SetTimesDirsAndFiles
     USE summa_globalData, only: summa_defineGlobalData
@@ -543,6 +544,9 @@ contains
       call getCommandArguments(config, err, cmessage)
       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
     endif
+
+    ! A case that omits statePath must not inherit the previous case's directory.
+    STATE_PATH = ''
 
     ! read legacy file manager first, if present
     if(allocated(config%control_file))then

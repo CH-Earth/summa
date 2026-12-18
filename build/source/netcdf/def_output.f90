@@ -133,11 +133,9 @@ contains
   if (ncid(iFreq)/=integerMissing) then
    call nc_file_close(ncid(iFreq),err,cmessage)
    if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
+   ncid(iFreq) = integerMissing
   endif
  end do
-
- ! initialize netcdf file id
- ncid(:) = integerMissing
 
  ! create initial file
  ! each file will have a master name with a frequency appended at the end:
@@ -253,6 +251,7 @@ contains
  ! create output file
  !err = nf90_create(trim(infile),NF90_64BIT_OFFSET,ncid)
  err = nf90_create(trim(infile),NF90_NETCDF4,ncid)
+ if(err/=nf90_noerr) ncid = integerMissing
  message='iCreate[create]'; call netcdf_err(err,message); if (err/=0) return
 
  ! create dimensions

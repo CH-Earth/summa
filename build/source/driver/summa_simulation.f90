@@ -390,6 +390,11 @@ contains
     USE var_lookup, only: iLookFORCE
     USE globalData, only: forc_meta
     USE globalData, only: numtim
+    USE globalData, only: gru_struc                           ! GRU-to-HRU mapping and layer counts
+    USE globalData, only: fracJulDay                          ! fractional days since the start of the year
+    USE globalData, only: yearLength                          ! number of days in the current year
+    USE globalData, only: elapsedPhysics                      ! elapsed time for model physics (s)
+    USE globalData, only: elapsedUpdateArea                   ! elapsed time for glacier and wetland area updates (s)
     USE simulated_series, only: sim_series_type
     USE simulated_series, only: collect_simulated_series
     ! dummy arguments
@@ -423,7 +428,8 @@ contains
       if(openwq_active) call openwq_run_time_start(summa_struct)
 
       ! run SUMMA physics and mizuRoute
-      call summa_runPhysics(modelTimeStep, summa_struct, err, cmessage)
+      call summa_runPhysics(modelTimeStep, summa_struct, gru_struc, fracJulDay, yearLength, &
+                            elapsedPhysics, elapsedUpdateArea, err, cmessage)
       if(err/=0)then
         message=trim(message)//trim(cmessage)
         physics_failed=.true.
