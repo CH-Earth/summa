@@ -69,10 +69,19 @@ def test_sequential_cases(bmi, provo, gauge):
     reference = run_serial(bmi, gauge_config, gauge_forcing)
 
     provo_config, provo_forcing = provo[LEADING_CATCHMENT]
+    other_config, _ = provo[TRAILING_CATCHMENT]
     model = initialize(bmi, provo_config)
     try:
-        # SUMMA must reject the gauge while Provo uses the shared model decisions
-        # and parameter tables. Provo must still advance after the rejection.
+        # Both Provo instances use the same file manager. The gauge uses another.
+        other_model = initialize(bmi, other_config)
+        try:
+            rejected = initialize(bmi, gauge_config, expected_status=BMI_FAILURE)
+            bmi.finalize(ctypes.byref(rejected))
+        finally:
+            bmi.finalize(ctypes.byref(other_model))
+
+        # Finalizing one GRU must leave the shared settings in use by the other.
+        # The remaining GRU must still advance after the second rejection.
         rejected = initialize(bmi, gauge_config, expected_status=BMI_FAILURE)
         bmi.finalize(ctypes.byref(rejected))
         advance_hours(bmi, model, provo_forcing, range(RUN_HOURS))
@@ -148,7 +157,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     bmi = ctypes.CDLL(str(args.library.resolve()))
-    # initialize checks its own status because one call is expected to fail.
+    # initialize checks its own status because two calls are expected to fail.
     for function in (
         bmi.register_bmi, bmi.set_value_float,
         bmi.update, bmi.get_current_time, bmi.get_value_float,
