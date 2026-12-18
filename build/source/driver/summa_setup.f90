@@ -345,9 +345,7 @@ subroutine summa_paramUpdate(summa1_struc, err, message)
  ! ---------------------------------------------------------------------------------------
  err=0; message='summa_paramUpdate/'
 
- ! Outside BMI mode, free any old snow/ice tables; all HRUs in summa1_struc receive
- ! new table pointers below. BMI instances may still point to the shared tables,
- ! so keep them allocated until the last BMI instance finalizes.
+ ! Other BMI instances may still reference the shared snow and ice tables.
 #ifndef NGEN_ACTIVE
  call T2H_lookup_reset()
 #endif

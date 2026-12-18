@@ -264,7 +264,7 @@ module summabmi
   data output_items(16) /'land_surface_water__baseflow_volume_flux'/
   data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/      ! runoff in m h-1 for ngen and t-route
 
-  integer(i4b)                 :: liveModels = 0          ! initialized BMI instances sharing snow tables
+  integer(i4b)                 :: liveModels = 0          ! initialized BMI instances sharing snow and ice tables
 
   ! ---------------------------------------------------------------------------------------
   contains
@@ -579,8 +579,7 @@ module summabmi
      if(associated(this%model%realPointerBuffer)) deallocate(this%model%realPointerBuffer)
      if(associated(this%model%integerPointerBuffer)) deallocate(this%model%integerPointerBuffer)
 
-     ! Serialize the count and table reset so concurrent finalizations cannot
-     ! free lookup tables while another initialized instance still uses them.
+     ! Only the last instance to finalize can free the shared lookup tables.
      !$omp critical(summa_bmi_finalize)
      if(this%model%timeStep>0) liveModels = liveModels - 1
      if(liveModels==0) call T2H_lookup_reset()
