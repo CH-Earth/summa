@@ -35,6 +35,7 @@ module summabmi
   USE summa_type, only: summa1_type_dec                       ! master summa data type
   USE summa_type, only: config_info                           ! summa configuration settings
   USE build_options, only: ngen_active, ngen_output_active    ! build-time option flags
+  USE build_options, only: ngen_forcing_active                ! forcing supplied by the host
   USE data_types, only: model_options                         ! the model decision structure
   USE data_types, only: var_info                              ! metadata for variables in each model structure
   USE data_types, only: extended_info                         ! extended metadata for variables in each model structure  
@@ -50,6 +51,9 @@ module summabmi
   USE summa_writeOutput, only: summa_writeOutputFiles         ! used to write the summa output files
   ! utility functions
   USE summa_util, only: stop_program                          ! used to stop the summa program (with errors)
+  USE summa_util, only: getCommandArguments                   ! apply the NextGen run settings for each GRU
+  USE netcdf_util_module, only: reuseBmiInputs                ! retain read-only inputs during initialization
+  USE netcdf_util_module, only: close_bmi_inputs              ! close the shared input files
   ! global data
   USE globalData, only: integerMissing                        ! missing integer
   USE globalData, only: print_step_freq                       ! frequency of printing model output
@@ -309,6 +313,7 @@ module summabmi
        ! A different case could overwrite settings shared by initialized GRUs.
        if(liveModels>0)then
          if(trim(file_manager)/=trim(caseFileManager)) return
+         config%read_config = .false.
        endif
 #endif
 
@@ -350,32 +355,32 @@ module summabmi
      if(err/=0) return
 
      ! declare and allocate summa data structures and initialize model state to known values
-     ! NOTE: BMI has no command line and no TOML file of its own; the control file comes
-     !       from the host, set above. getCommandArguments still runs, but it skips parsing
-     !       under NextGen and only applies the NextGen run settings.
-     call summa_initialize(config, this%model%summa1_struc(n), err, message)
-     if(err/=0)then
-       write(*,'(a)') trim(message)
-       return
+     ! When reusing the file manager and global metadata, apply the NextGen run
+     ! settings here because summa_initialize skips init_config for this GRU.
+     if(.not.config%read_config)then
+       call getCommandArguments(config, err, message)
+       if(err/=0) return
      endif
+     reuseBmiInputs = ngen_forcing_active.and.ngen_output_active
+     call summa_initialize(config, this%model%summa1_struc(n), err, message)
 
      ! initialize parameter data structures (e.g. vegetation and soil parameters)
      ! NOTE: BMI has no command line, so there are no parameter overrides to apply.
      !       The arrays must still be allocated, as summa_paramSetup takes their size.
-     allocate(param_name(0))
-     allocate(param_value(0))
-     call summa_paramSetup(this%model%summa1_struc(n), param_name, param_value, err=err, message=message)
-     if(err/=0)then
-       write(*,'(a)') trim(message)
-       return
+     if(err==0)then
+       allocate(param_name(0))
+       allocate(param_value(0))
+       call summa_paramSetup(this%model%summa1_struc(n), param_name, param_value, err=err, message=message)
+       deallocate(param_name)
+       deallocate(param_value)
      endif
-     deallocate(param_name)
-     deallocate(param_value)
 
      ! read restart data and reset the model state
-     call summa_readRestart(this%model%summa1_struc(n), err, message)
+     if(err==0) call summa_readRestart(this%model%summa1_struc(n), err, message)
+     reuseBmiInputs = .false.
      if(err/=0)then
        write(*,'(a)') trim(message)
+       if(liveModels==0) call close_bmi_inputs(err)
        return
      endif
 
@@ -612,6 +617,7 @@ module summabmi
      USE convertEnthalpyTemp_module, only: T2H_lookup_reset      ! release shared snow and ice lookup tables
      class (summa_bmi), intent(inout) :: this
      integer :: bmi_status
+     integer(i4b) :: err                                        ! error closing shared inputs
 
 #if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
      ! File IDs and timers are only available after successful initialization.
@@ -637,14 +643,18 @@ module summabmi
      if(associated(this%model%realPointerBuffer)) deallocate(this%model%realPointerBuffer)
      if(associated(this%model%integerPointerBuffer)) deallocate(this%model%integerPointerBuffer)
 
-     ! Only the last instance to finalize can free the shared lookup tables.
+     ! Only the last instance to finalize can release the shared inputs and lookup tables.
+     bmi_status = BMI_SUCCESS
      !$omp critical(summa_bmi_finalize)
      if(this%model%timeStep>0) liveModels = liveModels - 1
-     if(liveModels==0) call T2H_lookup_reset()
+     if(liveModels==0)then
+       call close_bmi_inputs(err)
+       if(err/=0) bmi_status = BMI_FAILURE
+       call T2H_lookup_reset()
+     endif
      !$omp end critical(summa_bmi_finalize)
 
      this%model%timeStep = 0
-     bmi_status = BMI_SUCCESS
    end function summa_finalize
 
    ! *****************************************************************************

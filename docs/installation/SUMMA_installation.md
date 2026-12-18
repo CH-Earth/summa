@@ -73,6 +73,8 @@ Options default to `OFF`, except `USE_NGEN_FORCING` and `USE_NGEN_OUTPUT`, which
 | `USE_OPENWQ` | Build with the OpenWQ water-quality coupler. |
 | `SPECIFY_LAPACK_LINKS` | Take LAPACK flags from the `LIBRARY_LINKS` environment variable rather than detecting them. |
 
+With `USE_NEXTGEN=ON`, `USE_NGEN_FORCING=ON`, and `USE_NGEN_OUTPUT=ON`, SUMMA reuses the file manager settings and global metadata across BMI instances of the same case. It keeps the attributes, initial conditions, and trial parameter files open for reading until the last instance finalizes. Keep these inputs unchanged while any instance is active. Each instance still reads its own namelist and initializes its own GRU state.
+
 Concurrent updates of GRU instances through BMI with `USE_NEXTGEN=ON` are supported under the following conditions:
 
 - The build must be configured with `USE_OPENMP=ON`, `USE_NGEN_FORCING=ON`, and `USE_NGEN_OUTPUT=ON`. Native forcing or output supports only one active BMI instance per process.
