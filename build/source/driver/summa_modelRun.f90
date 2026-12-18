@@ -47,7 +47,10 @@ private
 public::summa_runPhysics
 contains
 
- ! calls the model physics
+
+ ! ************************************************************************************************
+ ! public subroutine summa_runPhysics: advance the local GRUs by one time step
+ ! ************************************************************************************************
  subroutine summa_runPhysics(modelTimeStep, summa1_struc, gru_struc, fracJulDay, yearLength, &
                              elapsedPhysics, elapsedUpdateArea, err, message)
  ! ---------------------------------------------------------------------------------------
@@ -356,5 +359,6 @@ contains
  ! end associate statements
 
  end subroutine summa_runPhysics
+
 
 end module summa_modelRun

@@ -264,7 +264,7 @@ module summabmi
   data output_items(17) /'land_surface_water__runoff_volume_flux_mh'/      ! runoff in m h-1 for ngen and t-route
 
   integer(i4b)                 :: liveModels = 0          ! initialized BMI instances sharing snow and ice tables
-  character(len=1024)          :: case_file_manager = ''  ! file-manager path for the process's BMI case
+  character(len=1024)          :: caseFileManager = ''    ! file manager path shared by all BMI instances
 
   ! ---------------------------------------------------------------------------------------
   contains
@@ -307,8 +307,8 @@ module summabmi
 
 #if defined(NGEN_FORCING_ACTIVE) && defined(NGEN_OUTPUT_ACTIVE)
        ! A different case could overwrite settings shared by initialized GRUs.
-       if(len_trim(case_file_manager)>0)then
-         if(trim(file_manager)/=trim(case_file_manager)) return
+       if(len_trim(caseFileManager)>0)then
+         if(trim(file_manager)/=trim(caseFileManager)) return
        endif
 #endif
 
@@ -385,7 +385,7 @@ module summabmi
      allocate(this%model%integerPointerBuffer)
      liveModels = liveModels + 1
 #if defined(NGEN_FORCING_ACTIVE) && defined(NGEN_OUTPUT_ACTIVE)
-     case_file_manager = trim(file_manager)
+     caseFileManager = trim(file_manager)
 #endif
 
      ! get global variables that are constants throughout the model simulation
@@ -450,9 +450,7 @@ module summabmi
      bmi_status = BMI_FAILURE
 
 #if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
-     ! Native I/O restores shared module state. Skip these writes when forcing
-     ! and output are host-managed so GRU instances can update concurrently.
-     ! get global variables that are constants throughout the model simulation
+     ! Restore shared module state only for native forcing or output.
      gru_struc = this%model%summa1_struc(n)%gru_struc
      index_map = this%model%summa1_struc(n)%index_map
      model_decisions = this%model%model_decisions
@@ -497,7 +495,7 @@ module summabmi
 #endif
 
 #ifdef NGEN_FORCING_ACTIVE
-     ! Build the calling GRU's calendar without writing native forcing module state.
+     ! Compute the calendar locally so GRUs can advance at different model times.
      currentJulDay = dJulianStart + &
                      (data_step*real(this%model%timeStep-1,dp))/secprday
      call createForcingTimeData(currentJulDay, this%model%summa1_struc(n)%timeStruct%var, err, message)
@@ -629,7 +627,7 @@ module summabmi
      endif
 #endif
 
-     ! Release only this GRU's data while other instances may still be advancing.
+     ! Other GRUs may still be advancing when this instance finalizes.
      if(allocated(this%model%summa1_struc)) deallocate(this%model%summa1_struc)
      if(associated(this%model%realPointerBuffer)) deallocate(this%model%realPointerBuffer)
      if(associated(this%model%integerPointerBuffer)) deallocate(this%model%integerPointerBuffer)
