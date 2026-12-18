@@ -514,7 +514,7 @@ module summabmi
    end function summa_update_until
 
    ! *****************************************************************************
-   ! * release a BMI instance
+   ! * successful end (NOTE, NGEN does not call finalize)
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
      class (summa_bmi), intent(inout) :: this
