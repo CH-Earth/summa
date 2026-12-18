@@ -135,32 +135,40 @@ def compare_results(catchment, results, reference):
             )
 
 
+# Gauge 01073000 and Provo use different file managers. The host can switch
+# cases in one process only after the last instance of the current case finalizes.
 def test_sequential_cases(bmi, provo, gauge):
-    # Run the gauge before Provo can affect its reference values.
+    # Record 48 hours of gauge results before loading any Provo settings.
     gauge_config, gauge_forcing = gauge[GAUGE_CATCHMENT]
     reference = run_serial(bmi, gauge_config, gauge_forcing)
 
     provo_config, provo_forcing = provo[LEADING_CATCHMENT]
     model = initialize(bmi, provo_config)
     try:
+        # SUMMA must reject the gauge while Provo uses the shared model decisions
+        # and parameter tables. Provo must still advance after the rejection.
         rejected = initialize(bmi, gauge_config, expected_status=BMI_FAILURE)
         bmi.finalize(ctypes.byref(rejected))
         advance_hours(bmi, model, provo_forcing, range(RUN_HOURS))
     finally:
         bmi.finalize(ctypes.byref(model))
 
-    # The same gauge configuration must now succeed in this process.
+    # Retry the same gauge configuration with a new instance. Each hourly model
+    # time and runoff value must match the first gauge run exactly.
     results = run_serial(bmi, gauge_config, gauge_forcing)
     compare_results(GAUGE_CATCHMENT, results, reference)
     print(f"PASS: sequential cases matched the gauge reference for all {RUN_HOURS} hours")
 
 
+# Two Provo GRUs share a file manager but advance at different model times.
+# Compare each GRU's model time and runoff with its own serial run at every hour.
 def test_concurrent_instances(bmi, inputs):
     references = {}
     for catchment, (config, forcing) in inputs.items():
         references[catchment] = run_serial(bmi, config, forcing)
 
-    # Initialize the trailing GRU after the leading GRU's head start, with no calls overlapping.
+    # Pause the leading GRU after six hours while initializing the trailing GRU.
+    # The leading GRU must resume at hour 7 while the trailing GRU starts at hour 1.
     leading_config, leading_forcing = inputs[LEADING_CATCHMENT]
     trailing_config, trailing_forcing = inputs[TRAILING_CATCHMENT]
     leading_model = initialize(bmi, leading_config)
@@ -170,8 +178,8 @@ def test_concurrent_instances(bmi, inputs):
     trailing_model = initialize(bmi, trailing_config)
     catch_up_start = RUN_HOURS - HEAD_START_HOURS
 
-    # Start the two update loops together, then reuse the barrier for finalization
-    # overlapping an update. Individual hourly updates are not synchronized.
+    # Release both host threads together, then let each advance independently.
+    # The worker runs hours 7 through 48 and the calling thread runs hours 1 through 42.
     barrier = Barrier(2)
 
     def start_together(operation, *args):
@@ -188,14 +196,15 @@ def test_concurrent_instances(bmi, inputs):
         )
         leading_results.extend(leading.result())
 
-        # Use the barrier to give finalization a chance to overlap an update
-        # while the trailing GRU is still executing physics.
+        # Release both threads again for finalization and the trailing GRU's
+        # hour 43 update. The calls may overlap, depending on thread scheduling.
         set_forcing(bmi, trailing_model, trailing_forcing, catch_up_start)
         closing = worker.submit(start_together, bmi.finalize, ctypes.byref(leading_model))
         trailing_results.append(start_together(update_and_read, bmi, trailing_model))
         closing.result()
 
-    # Finish the remaining trailing hours after the leading model has finalized.
+    # closing.result() guarantees that hours 44 through 48 run after the leading GRU
+    # finalizes. The trailing GRU still needs the shared snow and ice tables.
     trailing_results.extend(
         advance_hours(bmi, trailing_model, trailing_forcing,
                       range(catch_up_start + 1, RUN_HOURS))
