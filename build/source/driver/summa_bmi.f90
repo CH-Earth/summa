@@ -514,15 +514,13 @@ module summabmi
    end function summa_update_until
 
    ! *****************************************************************************
-   ! * successful end (NOTE, NGEN does not call finalize)
+   ! * release a BMI instance
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
      class (summa_bmi), intent(inout) :: this
      integer :: bmi_status
 
-     ! Initialization can fail before the native I/O file IDs and timing fields are saved.
-     ! Only restore those fields and close output files after successful initialization,
-     ! indicated by timeStep > 0.
+     ! File IDs and timers are only available after successful initialization.
      if(this%model%timeStep>0)then
        ! get global variables that change during the model simulation
        ncid = this%model%ncid
