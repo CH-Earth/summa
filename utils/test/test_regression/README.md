@@ -1,13 +1,12 @@
 # SUMMA code regression tests
 
-These scripts check that a SUMMA code change has not altered model output --
-"regression" in the sense of comparing runs, not a bundled pass/fail test
-suite. All of them read paths under `$HOME/data/...` and `$HOME/models/...`
-that are **not part of this repository** (private reference domains and
-side-by-side builds); edit the "User settings" block at the top of each
-script before running it.
+## Bundled regression test
 
-## What each script does
+- [`test_restart_subset.py`](test_restart_subset.py) -- compare 48 hours of GRU and HRU output for Provo GRUs 11–20 and Wolverine bit for bit with the corresponding full-domain runs. Run `python3 test_restart_subset.py /path/to/summa.exe` with `netCDF4` and a standalone SUMMA build.
+
+## Other regression scripts
+
+These scripts use private reference domains and side-by-side builds under `$HOME/data/...` and `$HOME/models/...`. Edit the "User settings" block at the top of each script before running it.
 
 - `parallel_sims.sh` / `parallel_sims_original.sh` -- run the same domain with
   a stable build, a development build (serial), and a development build under
@@ -54,7 +53,7 @@ the top of each before running):
 - `plot_utils.R` -- shared `nc_time()` helper (NetCDF CF time units ->
   `POSIXct`) sourced by several scripts here and in `../test_mizuroute/`.
 
-## Requirements
+### Requirements
 
 `ncdiff`, `ncap2`, `ncks`, `ncwa`, `ncrename` (NCO), `bc`, and for
 `parallel_sims.sh`, `mpirun` and MPI-enabled SUMMA builds. The R scripts need

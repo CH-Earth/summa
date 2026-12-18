@@ -2,11 +2,7 @@
 
 Tests and example domains for SUMMA, grouped by what they exercise:
 
-- [`test_regression/`](test_regression/README.md) -- correctness and performance
-  regression: does a code change alter SUMMA's answers (stable vs. development,
-  serial vs. MPI, mizuRoute on vs. off), and how does MPI scale. Requires
-  private reference data and multiple local builds; not runnable from this
-  repository alone.
+- [`test_regression/`](test_regression/README.md) -- compare restart subsets with full-domain runs using bundled data. The other scripts compare builds, MPI decompositions, and mizuRoute configurations using external data.
 - [`test_mizuroute/`](test_mizuroute/README.md) -- everything about the
   SUMMA-mizuRoute coupling: a synthetic-network smoke test, a real-network
   test compared against t-route, and a real-world calibration/evaluation
@@ -31,6 +27,7 @@ Tests and example domains for SUMMA, grouped by what they exercise:
 
 Runnable right after cloning, given a build with the options named above
 (see [docs/index.md](../../docs/index.md)): `test_mizuroute/test_mizuroute_bundled.sh`,
+`test_regression/test_restart_subset.py` (standalone SUMMA, Python 3, and netCDF4),
 `test_calibration_units/run_tests.sh` (gfortran only),
 `test_calibration/test_calibration_bow.sh`, `test_calibration/test_calibration_bow_pareto.sh`,
 `test_calibration/multi_case_example/make_stub_century.bash`
