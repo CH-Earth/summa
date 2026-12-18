@@ -82,7 +82,7 @@ Concurrent updates of GRU instances through BMI with `USE_NEXTGEN=ON` are suppor
 - Each call on an instance must complete before starting its next call.
 - SUMMA's internal mizuRoute coupling is not supported in concurrent BMI updates as mizuRoute shares its network and routing state across instances.
 
-GRU instances can advance independently and be finalized while others continue running. The shared snow and ice lookup tables are freed when the last instance finalizes. If initialization or an update fails, BMI returns a failure status, and the host can still finalize the affected instance. SUMMA does not undo changes made during a failed update, so retrying that update on the same instance is not supported.
+GRU instances can advance independently and be finalized while others continue running. The shared snow and ice lookup tables are freed when the last instance finalizes. When an initialization or update routine returns an error to the BMI driver, the driver returns `BMI_FAILURE` and the host can finalize the affected instance. SUMMA does not undo changes made during a failed update, so retrying that update on the same instance is not supported.
 
 The executable name records the options, so differently configured builds share `bin/` without
 overwriting one another: `summa.exe`, `summa_sundials.exe`, `summa_sundials_mizuroute.exe`, and so

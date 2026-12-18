@@ -405,6 +405,11 @@ module summabmi
      this%model%ixProgress = ixProgress
      this%model%ixRestart = ixRestart
      this%model%newOutputFile = newOutputFile
+#ifndef NGEN_OUTPUT_ACTIVE
+     this%model%nHRUrun = this%model%summa1_struc(n)%nHRU_local
+     this%model%nGRUrun = this%model%summa1_struc(n)%nGRU_local
+     this%model%maxDOM = this%model%summa1_struc(n)%nDOM
+#endif
 #ifndef NGEN_FORCING_ACTIVE
      this%model%forcFileInfo = forcFileInfo
      this%model%nHRUfile = nHRUfile
@@ -422,9 +427,6 @@ module summabmi
      this%model%elapsedRead = elapsedRead
      this%model%elapsedWrite = elapsedWrite
      this%model%elapsedPhysics = elapsedPhysics
-     this%model%nHRUrun = nHRUrun
-     this%model%nGRUrun = nGRUrun
-     this%model%maxDOM = maxDOM
      this%model%timeStep = 1
      bmi_status = BMI_SUCCESS
    end function summa_bmi_initialize
@@ -469,9 +471,11 @@ module summabmi
      maxGrid = this%model%maxGrid
      maxGridX = this%model%maxGridX
      maxGridY = this%model%maxGridY
+#ifndef NGEN_OUTPUT_ACTIVE
      nHRUrun = this%model%nHRUrun
      nGRUrun = this%model%nGRUrun
      maxDOM = this%model%maxDOM
+#endif
      urbanVegCategory = this%model%urbanVegCategory
      ixProgress = this%model%ixProgress
      ixRestart = this%model%ixRestart
@@ -511,8 +515,10 @@ module summabmi
 #else
      ! Read native forcing and capture its calendar for this physics call.
      call summa_readForcing(this%model%timeStep, this%model%summa1_struc(n), err, message)
-     fracJulDay = nativeFracJulDay
-     yearLength = nativeYearLength
+     if(err==0)then
+       fracJulDay = nativeFracJulDay
+       yearLength = nativeYearLength
+     endif
 #endif
      if(err/=0)then
        write(*,'(a)') trim(message)
@@ -560,9 +566,6 @@ module summabmi
      ! update global variables that change during the model simulation
      this%model%timeStep = this%model%timeStep + 1
      this%model%fileout = fileout
-     this%model%nHRUrun = nHRUrun
-     this%model%nGRUrun = nGRUrun
-     this%model%maxDOM = maxDOM
 #ifndef NGEN_FORCING_ACTIVE
      this%model%nHRUfile = nHRUfile
      this%model%iFile = iFile
