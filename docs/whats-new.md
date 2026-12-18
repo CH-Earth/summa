@@ -180,6 +180,7 @@ covers the user-facing highlights.
 
 ### Minor changes
 - Updated SWE balance check in coupled_em for cases where all snow melts in one of the substeps
+- SUMMA formats GRU, HRU, domain, and time step information for physics errors only when an update fails.
 - Fixed: a run ending at hour 24 (e.g. `simEndTime '2017-10-05 24:00'`) with end-of-run restarts
   (`-r e`) never wrote its ending state. The end restart is now written on the last time step.
 - Settings files can live outside `settingsPath`: a file manager name that starts with `/` is used

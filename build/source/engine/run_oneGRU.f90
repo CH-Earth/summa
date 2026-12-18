@@ -814,6 +814,7 @@ subroutine run_oneGRU(&
 
 contains
 
+
   ! ************************************************************************************************
   ! internal subroutine setGruErrorMessage: add the GRU context to an error
   ! ************************************************************************************************
@@ -824,6 +825,7 @@ contains
       'run_oneGRU (gru_nc = ', gruInfo%gru_nc, ', gruId = ', gruInfo%gru_id, ')/'
     message=trim(message)//trim(detail)
   end subroutine setGruErrorMessage
+
 
   ! -----------------------------------------------------------------------------------------------------------------------
   ! areaContent: the GRU's water (m3) in snow, soil, canopy and aquifer, ipass 1 before the area update and 2 after it,
@@ -1046,5 +1048,6 @@ contains
   end subroutine setSoil
 
 end subroutine run_oneGRU
+
 
 end module run_oneGRU_module
