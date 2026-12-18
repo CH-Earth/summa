@@ -307,7 +307,7 @@ module summabmi
 
 #if defined(NGEN_FORCING_ACTIVE) && defined(NGEN_OUTPUT_ACTIVE)
        ! A different case could overwrite settings shared by initialized GRUs.
-       if(len_trim(caseFileManager)>0)then
+       if(liveModels>0)then
          if(trim(file_manager)/=trim(caseFileManager)) return
        endif
 #endif

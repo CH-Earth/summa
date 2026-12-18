@@ -76,8 +76,8 @@ Options default to `OFF`, except `USE_NGEN_FORCING` and `USE_NGEN_OUTPUT`, which
 Concurrent updates of GRU instances through BMI with `USE_NEXTGEN=ON` are supported under the following conditions:
 
 - The build must be configured with `USE_OPENMP=ON`, `USE_NGEN_FORCING=ON`, and `USE_NGEN_OUTPUT=ON`. Native forcing or output supports only one active BMI instance per process.
-- Only one case may be run on a given process.
-- The same `file_manager` path string must be used for all instances, since decisions and parameter tables are shared.
+- Only one case may be active per process. After the last instance finalizes, the host can initialize a different case.
+- All active instances must use the same `file_manager` path string because they share model decisions and parameter tables.
 - Each instance must be initialized serially, with no concurrent BMI calls during initialization.
 - Each call on an instance must complete before starting its next call.
 - SUMMA's internal mizuRoute coupling is not supported in concurrent BMI updates as mizuRoute shares its network and routing state across instances.
