@@ -35,7 +35,6 @@ module summabmi
   USE summa_type, only: summa1_type_dec                       ! master summa data type
   USE summa_type, only: config_info                           ! summa configuration settings
   USE build_options, only: ngen_active, ngen_output_active    ! build-time option flags
-  USE data_types, only: gru2hru_map                           ! mapping between the GRUs and HRUs
   USE data_types, only: hru2gru_map                           ! mapping between the GRUs and HRUs
   USE data_types, only: model_options                         ! the model decision structure
   USE data_types, only: var_info                              ! metadata for variables in each model structure
@@ -107,7 +106,6 @@ module summabmi
   type :: summa_model
      integer(i4b)                       :: timeStep                          ! index of model time step
      type(summa1_type_dec), allocatable :: summa1_struc(:)                   ! master summa data structure
-     type(gru2hru_map), allocatable     :: gru_struc(:)                      ! HRU information for given GRU
      type(hru2gru_map), allocatable     :: index_map(:)                      ! GRU information for given HRU
      type(model_options)                :: model_decisions(maxvarDecisions)  ! the model decisions, could change if different decisions for different GRUs
      character(len=256)                 :: fileout, output_fileSuffix        ! output filename and suffix
@@ -139,6 +137,10 @@ module summabmi
      real(rkind)                        :: elapsedRead                       ! elapsed time for the forcing data read
      real(rkind)                        :: elapsedWrite                      ! elapsed time for the stats/write
      real(rkind)                        :: elapsedPhysics                    ! elapsed time for the physics
+
+     ! Each instance owns the storage returned by get_value_ptr.
+     real, pointer                      :: realPointerBuffer(:) => null()    ! real value for each local HRU
+     integer, pointer                   :: integerPointerBuffer => null()    ! integer value for the model
   end type summa_model
 
   type, extends (bmi) :: summa_bmi
@@ -231,10 +233,6 @@ module summabmi
   integer, parameter :: output_item_count = 17
   character (len=BMI_MAX_VAR_NAME), target,dimension(input_item_count)  :: input_items
   character (len=BMI_MAX_VAR_NAME), target,dimension(output_item_count) :: output_items
-  ! Buffers behind summa_get_ptr_int/float.  The BMI contract is that the returned pointer
-  ! stays valid after the call, so these cannot be the callers' own automatic arrays.
-  real,    target, allocatable :: ptr_buffer(:)
-  integer, target              :: iptr_buffer
   ! ---------------------------------------------------------------------------------------
   contains
 
@@ -324,8 +322,12 @@ module summabmi
      call summa_readRestart(this%model%summa1_struc(n), err, message)
      call handle_err(err, message)
 
+     ! Keep the completed GRU mapping, including layer counts read from the restart.
+     this%model%summa1_struc(n)%gru_struc = gru_struc
+     allocate(this%model%realPointerBuffer(this%model%summa1_struc(n)%nHRU_local))
+     allocate(this%model%integerPointerBuffer)
+
      ! get global variables that are constants throughout the model simulation
-     this%model%gru_struc = gru_struc
      this%model%index_map = index_map
      this%model%model_decisions = model_decisions
      this%model%output_fileSuffix = output_fileSuffix
@@ -375,7 +377,7 @@ module summabmi
      integer :: bmi_status
 
      ! get global variables that are constants throughout the model simulation
-     gru_struc = this%model%gru_struc
+     gru_struc = this%model%summa1_struc(n)%gru_struc
      index_map = this%model%index_map
      model_decisions = this%model%model_decisions
      output_fileSuffix = this%model%output_fileSuffix
@@ -507,6 +509,8 @@ module summabmi
      call stop_program(0, 'finished simulation successfully.', halt=.false.)
      ! to prevent exiting before HDF5 has closed
      call sleep(2)
+     if(associated(this%model%realPointerBuffer)) deallocate(this%model%realPointerBuffer)
+     if(associated(this%model%integerPointerBuffer)) deallocate(this%model%integerPointerBuffer)
      bmi_status = BMI_SUCCESS
    end function summa_finalize
 
@@ -721,7 +725,7 @@ module summabmi
 
      select case(grid)
      case(0)
-       size = sum(gru_struc(:)%hruCount)
+       size = this%model%summa1_struc(n)%nHRU_local
        bmi_status = BMI_SUCCESS
      case default
        size = -1
@@ -764,7 +768,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: x
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate(attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
@@ -785,7 +791,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: y
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate(attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
@@ -806,7 +814,9 @@ module summabmi
      double precision, dimension(:), intent(out) :: z
      integer :: bmi_status, iGRU, jHRU
 
-     summaVars: associate(attrStruct => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+     summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
+      attrStruct           => this%model%summa1_struc(n)%attrStruct    & ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
       )
       select case(grid)
       case default
@@ -829,7 +839,7 @@ module summabmi
 
      select case(grid)
      case default
-       count = sum(gru_struc(:)%hruCount)
+       count = this%model%summa1_struc(n)%nHRU_local
        bmi_status = BMI_SUCCESS
      end select
    end function summa_grid_node_count
@@ -982,7 +992,7 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      integer, intent(out) :: size
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local) ! BMI field values for this instance's HRUs
      integer ,target :: itarget_arr
      integer :: bmi_status
 
@@ -1035,7 +1045,7 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      integer, intent(inout) :: dest(:)
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local) ! BMI field values for this instance's HRUs
      integer ,target :: itarget_arr
      integer :: bmi_status
 
@@ -1053,7 +1063,7 @@ module summabmi
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
      real, intent(inout) :: dest(:)
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local) ! BMI field values for this instance's HRUs
      integer ,target :: itarget_arr
      integer :: bmi_status
 
@@ -1086,14 +1096,14 @@ module summabmi
      character (len=*), intent(in) :: name
      integer, pointer, intent(inout) :: dest_ptr(:)
      integer :: bmi_status
-     real    :: target_arr(sum(gru_struc(:)%hruCount))
+     real    :: target_arr(this%model%summa1_struc(n)%nHRU_local) ! BMI field values for this instance's HRUs
      type (c_ptr) :: src
 
      select case(name)
      case default
-       call get_basin_field(this, name, target_arr, iptr_buffer) ! See near bottom of file
+       call get_basin_field(this, name, target_arr, this%model%integerPointerBuffer)
        ! use the integer target, which is a scalar (the 'model*' fields are not per-HRU)
-       src = c_loc(iptr_buffer)
+       src = c_loc(this%model%integerPointerBuffer)
        call c_f_pointer(src, dest_ptr, [1])
        bmi_status = BMI_SUCCESS
      end select
@@ -1110,11 +1120,10 @@ module summabmi
 
      select case(name)
      case default
-       n_elements = sum(gru_struc(:)%hruCount)
-       if (.not. allocated(ptr_buffer)) allocate(ptr_buffer(n_elements))
-       call get_basin_field(this, name, ptr_buffer, itarget_arr) ! See near bottom of file
+       n_elements = this%model%summa1_struc(n)%nHRU_local
+       call get_basin_field(this, name, this%model%realPointerBuffer, itarget_arr)
        ! use the real target
-       src = c_loc(ptr_buffer(1))
+       src = c_loc(this%model%realPointerBuffer(1))
        call c_f_pointer(src, dest_ptr, [n_elements])
        bmi_status = BMI_SUCCESS
      end select
@@ -1141,7 +1150,7 @@ module summabmi
      integer, intent(inout) :: dest(:)
      integer, intent(in) :: inds(:)
      integer :: bmi_status, i, n_elements
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local) ! BMI field values for this instance's HRUs
      integer ,target :: itarget_arr
      type (c_ptr) src
      integer, pointer :: src_flattened(:)
@@ -1167,7 +1176,7 @@ module summabmi
      real, intent(inout) :: dest(:)
      integer, intent(in) :: inds(:)
      integer :: bmi_status, i, n_elements
-     real, target    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target    :: target_arr(this%model%summa1_struc(n)%nHRU_local) ! BMI field values for this instance's HRUs
      integer ,target :: itarget_arr
      type (c_ptr) src
      real, pointer :: src_flattened(:)
@@ -1207,7 +1216,7 @@ module summabmi
      class (summa_bmi), intent(inout) :: this
      character (len=*), intent(in) :: name
      integer, intent(in) :: src(:)
-     real :: rsrc(sum(gru_struc(:)%hruCount))
+     real :: rsrc(this%model%summa1_struc(n)%nHRU_local) ! real-valued input buffer for this instance
      integer :: bmi_status
 
      select case(name)
@@ -1329,11 +1338,12 @@ module summabmi
      implicit none
      class (summa_bmi), intent(inout) :: this
      character (len=*), intent(in) :: name
-     real, intent(in)    :: src_arr(sum(gru_struc(:)%hruCount))
+     real, intent(in)    :: src_arr(this%model%summa1_struc(n)%nHRU_local) ! input field values for this instance's HRUs
      integer, intent(in) :: isrc_arr
      integer ::  iGRU, jHRU, i, iDOM
 
      summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
       timeStruct           => this%model%summa1_struc(n)%timeStruct  , & ! x%var(:)                          -- model time data
       forcStruct           => this%model%summa1_struc(n)%forcStruct  , & ! x%gru(:)%hru(:)%var(:)            -- model forcing data
       diagStruct           => this%model%summa1_struc(n)%diagStruct    & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model diagnostic variables
@@ -1384,12 +1394,13 @@ module summabmi
      implicit none
      class (summa_bmi), intent(in) :: this
      character (len=*), intent(in) :: name
-     real, target, intent(out)    :: target_arr(sum(gru_struc(:)%hruCount))
+     real, target, intent(out)    :: target_arr(this%model%summa1_struc(n)%nHRU_local) ! BMI field values for this instance's HRUs
      integer, target, intent(out) :: itarget_arr
      integer ::  iGRU, jHRU, i, iDOM
      real :: fracDOM
 
      summaVars: associate(&
+      gru_struc            => this%model%summa1_struc(n)%gru_struc   , & ! GRU-to-HRU mapping and layer counts
       timeStruct           => this%model%summa1_struc(n)%timeStruct  , & ! x%var(:)                          -- model time data
       forcStruct           => this%model%summa1_struc(n)%forcStruct  , & ! x%gru(:)%hru(:)%var(:)            -- model forcing data
       progStruct           => this%model%summa1_struc(n)%progStruct  , & ! x%gru(:)%hru(:)%dom(:)%var(:)%dat -- model prognostic (state) variables
