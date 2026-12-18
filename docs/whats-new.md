@@ -186,6 +186,7 @@ covers the user-facing highlights.
   as written. When `statePath` is set, the initial conditions file is read from there if present,
   otherwise from `settingsPath`, so a cold-start file can stay with the settings while restarts
   are written to `statePath`.
+- Each Fortran BMI instance uses its own GRU mapping and buffers for `get_value_ptr`, so querying one instance leaves pointers returned by another instance intact.
 
 ## Version 3.2.0
 ### Major changes
