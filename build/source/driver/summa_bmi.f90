@@ -235,7 +235,7 @@ module summabmi
   ! stays valid after the call, so these cannot be the callers' own automatic arrays.
   real,    target, allocatable :: ptr_buffer(:)
   integer, target              :: iptr_buffer
-  integer(i4b)                 :: liveModels = 0          ! initialized BMI instances sharing snow tables
+  integer(i4b)                 :: liveModels = 0          ! initialized BMI instances sharing snow and ice tables
 
   ! ---------------------------------------------------------------------------------------
   contains
@@ -513,8 +513,7 @@ module summabmi
      ! to prevent exiting before HDF5 has closed
      call sleep(2)
 
-     ! Serialize the count and table reset so concurrent finalizations cannot
-     ! free lookup tables while another initialized instance still uses them.
+     ! Only the last instance to finalize can free the shared lookup tables.
      !$omp critical(summa_bmi_finalize)
      if(this%model%timeStep>0) liveModels = liveModels - 1
      if(liveModels==0) call T2H_lookup_reset()
