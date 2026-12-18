@@ -186,7 +186,7 @@ covers the user-facing highlights.
   as written. When `statePath` is set, the initial conditions file is read from there if present,
   otherwise from `settingsPath`, so a cold-start file can stay with the settings while restarts
   are written to `statePath`.
-- SUMMA limits reads of delayed runoff and prognostic variables to the ranges spanned by the local GRUs and HRUs in the initial conditions file.
+- SUMMA limits reads of `routingRunoffFuture` and prognostic variables to the ranges spanned by the local GRUs and HRUs in the initial conditions file.
 
 ## Version 3.2.0
 ### Major changes
