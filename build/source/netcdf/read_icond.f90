@@ -324,6 +324,10 @@ contains
  integer(i4b)                              :: ncid                          ! netcdf file ID
  integer(i4b)                              :: iGRU_global                   ! index of GRU in the netcdf file
  integer(i4b)                              :: iHRU_global                   ! index of HRU in the netcdf file
+ integer(i4b)                              :: firstHRU                      ! first HRU file index for prognostic variables
+ integer(i4b)                              :: lastHRU                       ! last HRU file index for prognostic variables
+ integer(i4b)                              :: firstGRU                      ! first GRU file index for delayed runoff
+ integer(i4b)                              :: lastGRU                       ! last GRU file index for delayed runoff
  real(rkind),allocatable                   :: varData2(:,:)                 ! variable data storage
  real(rkind),allocatable                   :: varData3(:,:,:)               ! variable data storage
  integer(i4b)                              :: nSnow,nLake,nSoil,nGlce,nToto ! # layers
@@ -368,6 +372,18 @@ contains
  ! build mappings from local GRU/HRU indices to initial-conditions file indices
  call build_icond_index_map(ncid, nGRU_local, fileGRU, fileHRU, index_to_gruid, index_to_hrunc, err, cmessage)
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+
+ ! For one GRU, retain file subscripts while reading only the range spanned by its HRUs.
+ firstHRU = 1
+ lastHRU = fileHRU
+ firstGRU = 1
+ lastGRU = fileGRU
+ if(nGRU_local==1)then
+  firstHRU = minval(index_to_hrunc(1,1:gru_struc(1)%hruCount))
+  lastHRU = maxval(index_to_hrunc(1,1:gru_struc(1)%hruCount))
+  firstGRU = index_to_gruid(1)
+  lastGRU = firstGRU
+ endif
 
  ! get max number of DOMs any HRU in file, if present
  err = nf90_inq_dimid(ncid,"dom",dimId)               
@@ -493,15 +509,18 @@ else
   if(err/=nf90_noerr)then; message=trim(message)//': problem getting the dimension length'; return; endif
 
   ! initialize the variable data
-  allocate(varData3(fileDOM,fileHRU,dimLen),stat=err)
-  allocate(varData2(fileHRU,dimLen),stat=err)
+  if(no_dom)then
+   allocate(varData2(firstHRU:lastHRU,dimLen),stat=err)
+  else
+   allocate(varData3(fileDOM,firstHRU:lastHRU,dimLen),stat=err)
+  endif
   if(err/=0)then; message=trim(message)//'problem allocating HRU variable data'; return; endif
 
   ! get data
   if(no_dom)then
-   err = nf90_get_var(ncid,ncVarID,varData2); call netcdf_err(err,message)
+   err = nf90_get_var(ncid,ncVarID,varData2,start=(/firstHRU,1/)); call netcdf_err(err,message)
   else
-   err = nf90_get_var(ncid,ncVarID,varData3); call netcdf_err(err,message)
+   err = nf90_get_var(ncid,ncVarID,varData3,start=(/1,firstHRU,1/)); call netcdf_err(err,message)
   endif
   if(err/=nf90_noerr)then; message=trim(message)//': problem getting the data for variable '//trim(prog_meta(iVar)%varName); return; endif
 
@@ -576,7 +595,11 @@ else
   end do ! iGRU
 
   ! deallocate storage vector for next variable
-  deallocate(varData2,varData3,stat=err)
+  if(no_dom)then
+   deallocate(varData2,stat=err)
+  else
+   deallocate(varData3,stat=err)
+  endif
   if(err/=0)then; message=trim(message)//'problem deallocating HRU variable data'; return; endif
 
  end do ! end looping through prognostic variables (iVar)
@@ -699,11 +722,11 @@ else
    if(err/=nf90_noerr)then; message=trim(message)//': problem with getting basin variable id, var='//trim(bvar_meta(iVar)%varName); return; endif
 
    ! initialize the tdh variable data
-   allocate(varData2(fileGRU,dimLen),stat=err)
+   allocate(varData2(firstGRU:lastGRU,dimLen),stat=err)
    if(err/=0)then; message=trim(message)//'problem allocating GRU variable data'; return; endif
 
    ! get data
-   err = nf90_get_var(ncid,ncVarID,varData2); call netcdf_err(err,message)
+   err = nf90_get_var(ncid,ncVarID,varData2,start=(/firstGRU,1/)); call netcdf_err(err,message)
    if(err/=nf90_noerr)then; message=trim(message)//': problem getting the data'; return; endif
 
    ! store data in basin var (bvar) structure
