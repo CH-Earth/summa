@@ -69,6 +69,7 @@ Options default to `OFF`, except `USE_NGEN_FORCING` and `USE_NGEN_OUTPUT`, which
 | `USE_NEXTGEN` | Build the BMI library for the NextGen framework instead of the executables. |
 | `USE_NGEN_FORCING` | With `USE_NEXTGEN=ON`, use framework-supplied forcing. Set to `OFF` to use SUMMA's native NetCDF forcing reader. |
 | `USE_NGEN_OUTPUT` | With `USE_NEXTGEN=ON`, use framework-managed output and skip SUMMA's native output writer. Set to `OFF` to retain native output. |
+| `USE_OPENMP` | Enable Fortran OpenMP, including the existing thread-local solver buffers. |
 | `USE_OPENWQ` | Build with the OpenWQ water-quality coupler. |
 | `SPECIFY_LAPACK_LINKS` | Take LAPACK flags from the `LIBRARY_LINKS` environment variable rather than detecting them. |
 

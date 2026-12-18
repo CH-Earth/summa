@@ -179,6 +179,7 @@ covers the user-facing highlights.
 - Bug fix: fixed a problem with snow sublimation due to a bug in transitioning from exponential to log wind profile below canopy.
 
 ### Minor changes
+- The CMake option `USE_OPENMP` enables Fortran OpenMP in SUMMA. It defaults to `OFF`.
 - Updated SWE balance check in coupled_em for cases where all snow melts in one of the substeps
 - Fixed: a run ending at hour 24 (e.g. `simEndTime '2017-10-05 24:00'`) with end-of-run restarts
   (`-r e`) never wrote its ending state. The end restart is now written on the last time step.
