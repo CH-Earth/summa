@@ -603,7 +603,7 @@ module summabmi
    end function summa_update_until
 
    ! *****************************************************************************
-   ! * release a BMI instance
+   ! private function summa_finalize: release a BMI instance
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
      USE convertEnthalpyTemp_module, only: T2H_lookup_reset      ! release shared snow and ice lookup tables
