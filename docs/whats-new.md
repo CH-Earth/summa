@@ -179,13 +179,20 @@ covers the user-facing highlights.
 - Bug fix: fixed a problem with snow sublimation due to a bug in transitioning from exponential to log wind profile below canopy.
 
 ### Minor changes
+- The CMake option `USE_OPENMP` enables Fortran OpenMP in SUMMA. It defaults to `OFF`.
 - Updated SWE balance check in coupled_em for cases where all snow melts in one of the substeps
 - Fixed: a run ending at hour 24 (e.g. `simEndTime '2017-10-05 24:00'`) with end-of-run restarts
   (`-r e`) never wrote its ending state. The end restart is now written on the last time step.
+- BMI hosts can handle errors returned by SUMMA during initialization or an update and finalize the affected instance.
+- Initializing another BMI instance preserves the snow and ice lookup tables used by previously initialized instances.
 - Settings files can live outside `settingsPath`: a file manager name that starts with `/` is used
   as written. When `statePath` is set, the initial conditions file is read from there if present,
   otherwise from `settingsPath`, so a cold-start file can stay with the settings while restarts
   are written to `statePath`.
+- Each Fortran BMI instance uses its own GRU mapping and buffers for `get_value_ptr`, so querying one instance leaves pointers returned by another instance intact.
+- BMI instances can query input and output variable names without rewriting the shared lists.
+- A BMI host can advance independent GRUs from the same SUMMA case concurrently, with one instance per GRU. See the [build options and restrictions](installation/SUMMA_installation.md) for concurrent updates.
+- A new case no longer inherits the previous case’s `statePath`. If neither the file manager nor the TOML configuration specifies a state directory, SUMMA reads relative initial conditions files from `settingsPath` and writes restart files to `outputPath`.
 
 ## Version 3.2.0
 ### Major changes
