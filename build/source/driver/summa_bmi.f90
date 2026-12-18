@@ -450,7 +450,9 @@ module summabmi
      bmi_status = BMI_FAILURE
 
 #if !defined(NGEN_FORCING_ACTIVE) || !defined(NGEN_OUTPUT_ACTIVE)
-     ! Restore shared module state only for native forcing or output.
+     ! Native I/O restores shared module state. Skip these writes when forcing
+     ! and output are host-managed so GRU instances can update concurrently.
+     ! get global variables that are constants throughout the model simulation
      gru_struc = this%model%summa1_struc(n)%gru_struc
      index_map = this%model%summa1_struc(n)%index_map
      model_decisions = this%model%model_decisions
@@ -601,7 +603,7 @@ module summabmi
    end function summa_update_until
 
    ! *****************************************************************************
-   ! * successful end (NOTE, NGEN does not call finalize)
+   ! * release a BMI instance
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
      USE convertEnthalpyTemp_module, only: T2H_lookup_reset      ! release shared snow and ice lookup tables

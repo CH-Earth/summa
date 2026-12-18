@@ -314,6 +314,7 @@ contains
                                          time_data(iLookTIME%imin), & ! minute
                                          fracJulDay,                & ! fractional julian day for the current time step
                                          yearLength                   ! number of days in the current year
+  !pause ' checking time'
  end if
 
  end subroutine read_force
@@ -353,11 +354,10 @@ contains
                  time_data(iLookTIME%imin),0._rkind,  & ! input  = minute/second
                  currentJulDay,err,cmessage)            ! output = julian day (fraction of day) + error control
  if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
-
  ! compute the time since the start of the year (in fractional days)
  fracJulDay = currentJulDay - startJulDay
-
- ! set each HRU's forcing time (seconds since the reference day)
+ ! set timing of current forcing vector (in seconds since reference day)
+ ! NOTE: It is a bit silly to have time information for each HRU and GRU
  do iGRU=1,size(forcStruct%gru)
   do iHRU=1,size(forcStruct%gru(iGRU)%hru)
    forcStruct%gru(iGRU)%hru(iHRU)%var(iLookFORCE%time) = (currentJulDay-refJulDay)*secprday
@@ -674,14 +674,13 @@ contains
 
  end subroutine readForcingData
 
-
- ! ************************************************************************************************
- ! public subroutine createForcingTimeData: convert a Julian day to calendar fields
- ! ************************************************************************************************
+ ! *************************************************************************
+ ! * create forcing time data if using NGEN forcing
+ ! *************************************************************************
  subroutine createForcingTimeData(currentJulDay,time_data,err,message)
  USE time_utils_module,only:compcalday                 ! convert julian day to calendar date
  ! dummy variables
- real(rkind), intent(in)           :: currentJulDay    ! Julian day of the current time step (days)
+ real(rkind), intent(in)           :: currentJulDay    ! Julian day of current time step
  integer(i4b), intent(out)         :: time_data(:)     ! vector of time data for a given time step
  integer(i4b) ,intent(out)         :: err              ! error code
  character(*) ,intent(out)         :: message          ! error message
@@ -708,6 +707,5 @@ contains
  if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
 
  end subroutine createForcingTimeData
-
 
 end module read_force_module
