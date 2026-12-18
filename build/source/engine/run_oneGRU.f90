@@ -826,7 +826,6 @@ contains
     message=trim(message)//trim(detail)
   end subroutine setGruErrorMessage
 
-
   ! -----------------------------------------------------------------------------------------------------------------------
   ! areaContent: the GRU's water (m3) in snow, soil, canopy and aquifer, ipass 1 before the area update and 2 after it,
   ! with each domain's stores saved in the first pass; what the update creates is owed by the runoff (basin__AreaWaterDebt)
@@ -1048,6 +1047,5 @@ contains
   end subroutine setSoil
 
 end subroutine run_oneGRU
-
 
 end module run_oneGRU_module
