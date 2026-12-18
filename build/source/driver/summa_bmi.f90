@@ -137,10 +137,9 @@ module summabmi
      real(rkind)                        :: elapsedWrite                      ! elapsed time for the stats/write
      real(rkind)                        :: elapsedPhysics                    ! elapsed time for the physics
 
-     ! Keep returned BMI pointers valid between calls without sharing buffers
-     ! across instances.
-     real, pointer                      :: ptr_buffer(:) => null()           ! instance-owned real BMI pointer buffer
-     integer, pointer                   :: iptr_buffer   => null()           ! instance-owned integer BMI pointer buffer
+     ! Each instance owns the storage returned by get_value_ptr.
+     real, pointer                      :: realPointerBuffer(:) => null()    ! real value for each local HRU
+     integer, pointer                   :: integerPointerBuffer => null()    ! integer value for the model
   end type summa_model
 
   type, extends (bmi) :: summa_bmi
@@ -372,8 +371,8 @@ module summabmi
 
      ! Keep the completed GRU mapping, including layer counts read from the restart.
      this%model%summa1_struc(n)%gru_struc = gru_struc
-     allocate(this%model%ptr_buffer(this%model%summa1_struc(n)%nHRU_local))
-     allocate(this%model%iptr_buffer)
+     allocate(this%model%realPointerBuffer(this%model%summa1_struc(n)%nHRU_local))
+     allocate(this%model%integerPointerBuffer)
      liveModels = liveModels + 1
 
      ! get global variables that are constants throughout the model simulation
@@ -577,8 +576,8 @@ module summabmi
      endif
 
      if(allocated(this%model%summa1_struc)) deallocate(this%model%summa1_struc)
-     if(associated(this%model%ptr_buffer)) deallocate(this%model%ptr_buffer)
-     if(associated(this%model%iptr_buffer)) deallocate(this%model%iptr_buffer)
+     if(associated(this%model%realPointerBuffer)) deallocate(this%model%realPointerBuffer)
+     if(associated(this%model%integerPointerBuffer)) deallocate(this%model%integerPointerBuffer)
 
      ! Serialize the count and table reset so concurrent finalizations cannot
      ! free lookup tables while another initialized instance still uses them.
@@ -1147,9 +1146,9 @@ module summabmi
 
      select case(name)
      case default
-       call get_basin_field(this, name, target_arr, this%model%iptr_buffer) ! See near bottom of file
+       call get_basin_field(this, name, target_arr, this%model%integerPointerBuffer)
        ! use the integer target, which is a scalar (the 'model*' fields are not per-HRU)
-       src = c_loc(this%model%iptr_buffer)
+       src = c_loc(this%model%integerPointerBuffer)
        call c_f_pointer(src, dest_ptr, [1])
        bmi_status = BMI_SUCCESS
      end select
@@ -1167,9 +1166,9 @@ module summabmi
      select case(name)
      case default
        n_elements = this%model%summa1_struc(n)%nHRU_local
-       call get_basin_field(this, name, this%model%ptr_buffer, itarget_arr) ! See near bottom of file
+       call get_basin_field(this, name, this%model%realPointerBuffer, itarget_arr)
        ! use the real target
-       src = c_loc(this%model%ptr_buffer(1))
+       src = c_loc(this%model%realPointerBuffer(1))
        call c_f_pointer(src, dest_ptr, [n_elements])
        bmi_status = BMI_SUCCESS
      end select
