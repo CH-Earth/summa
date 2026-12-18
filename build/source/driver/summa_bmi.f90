@@ -234,8 +234,7 @@ module summabmi
   character (len=BMI_MAX_VAR_NAME), target,dimension(input_item_count)  :: input_items
   character (len=BMI_MAX_VAR_NAME), target,dimension(output_item_count) :: output_items
 
-  ! Initialize the shared BMI variable names once so concurrent queries can return
-  ! the lists without writing to shared arrays.
+  ! Initialize the names once so concurrent queries only read the shared arrays.
   data input_items(1)   /'atmosphere_water__precipitation_mass_flux'/
   data input_items(2)   /'land_surface_air__temperature'/
   data input_items(3)   /'atmosphere_air_water~vapor__relative_saturation'/
@@ -553,16 +552,14 @@ module summabmi
    end function summa_update_until
 
    ! *****************************************************************************
-   ! * successful end (NOTE, NGEN does not call finalize)
+   ! * release a BMI instance
    ! *****************************************************************************
    function summa_finalize(this) result (bmi_status)
      USE convertEnthalpyTemp_module, only: T2H_lookup_reset      ! release shared snow and ice lookup tables
      class (summa_bmi), intent(inout) :: this
      integer :: bmi_status
 
-     ! Initialization can fail before the native I/O file IDs and timing fields are saved.
-     ! Only restore those fields and close output files after successful initialization,
-     ! indicated by timeStep > 0.
+     ! File IDs and timers are only available after successful initialization.
      if(this%model%timeStep>0)then
        ! get global variables that change during the model simulation
        ncid = this%model%ncid
@@ -574,7 +571,7 @@ module summabmi
        elapsedPhysics = this%model%elapsedPhysics
 
        ! halt=.false. so this returns. A BMI finalize must hand control back to the host
-       call stop_program(0, 'finished simulation successfully.', halt=.false.)
+       call stop_program(0, 'BMI instance finalized.', halt=.false.)
        ! to prevent exiting before HDF5 has closed
        call sleep(2)
      endif
@@ -628,24 +625,22 @@ module summabmi
      bmi_status = BMI_SUCCESS
    end function summa_output_item_count
 
-   ! List output variables standardized as "https://csdms.colorado.edu/wiki/CSDMS_Standard_Names"
-   ! These are the inputs we will need if we do not want to call read_force inside summa_forcing.f90
-   ! NGEN uses two component wind and a time vector that is not currently separable
-   !   (compute wind speed from the two components and time from start time and hourly step assumption)
+   ! List input variables using https://csdms.colorado.edu/wiki/CSDMS_Standard_Names
+   ! NGEN supplies both wind components in place of wind speed.
    function summa_input_var_names(this, names) result (bmi_status)
-     class (summa_bmi), intent(in) :: this
-     character (*), pointer, intent(out) :: names(:)
-     integer :: bmi_status
+     class (summa_bmi), intent(in)       :: this       ! calling BMI instance
+     character (*), pointer, intent(out) :: names(:)   ! shared BMI variable names
+     integer                             :: bmi_status ! BMI return status
 
      names => input_items
      bmi_status = BMI_SUCCESS
    end function summa_input_var_names
 
-   ! List output variables standardized as "https://csdms.colorado.edu/wiki/CSDMS_Standard_Names"
+   ! List output variables using https://csdms.colorado.edu/wiki/CSDMS_Standard_Names
    function summa_output_var_names(this, names) result (bmi_status)
-     class (summa_bmi), intent(in) :: this
-     character (*), pointer, intent(out) :: names(:)
-     integer :: bmi_status, i
+     class (summa_bmi), intent(in)       :: this       ! calling BMI instance
+     character (*), pointer, intent(out) :: names(:)   ! shared BMI variable names
+     integer                             :: bmi_status ! BMI return status
 
      names => output_items
      bmi_status = BMI_SUCCESS
