@@ -534,7 +534,7 @@ module summabmi
        elapsedPhysics = this%model%elapsedPhysics
 
        ! halt=.false. so this returns. A BMI finalize must hand control back to the host
-       call stop_program(0, 'finished simulation successfully.', halt=.false.)
+       call stop_program(0, 'BMI instance finalized.', halt=.false.)
        ! to prevent exiting before HDF5 has closed
        call sleep(2)
      endif
