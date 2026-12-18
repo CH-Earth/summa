@@ -33,7 +33,7 @@ python test_bmi_failures.py /path/to/libsummabmi.dylib
 
 ## Multiple BMI instances
 
-[`test_multiple_bmi_instances.py`](test_multiple_bmi_instances.py) runs two regression tests in one process. Each test compares model time and runoff exactly against a serial reference at every hourly update for 48 hours and prints its own `PASS` message.
+[`test_multiple_bmi_instances.py`](test_multiple_bmi_instances.py) runs two regression tests in one process. At each of 48 hourly updates, the tests compare the bytes returned by BMI for model time (`double`) and runoff (`float`) with the corresponding serial reference. Each test prints `PASS` if all values match bit for bit.
 
 - **Sequential cases.** The test runs gauge 01073000 to obtain a reference, finalizes it, and initializes Provo. It expects `BMI_FAILURE` when it tries to initialize the gauge while Provo is active. After Provo advances and finalizes, the same gauge configuration must initialize successfully and reproduce the reference.
 - **Concurrent instances.** Two Provo GRUs share a file manager. The leading GRU advances six hours before the trailing GRU initializes, with all other BMI calls paused during initialization. The two GRUs then advance on separate host threads. A barrier allows finalization of the leading GRU to overlap with an update of the trailing GRU. The trailing GRU completes its final five updates after the leading GRU has finalized.

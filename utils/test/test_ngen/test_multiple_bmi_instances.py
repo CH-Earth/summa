@@ -32,7 +32,8 @@ def update_and_read(bmi, model):
         ctypes.byref(model), bmi_string("land_surface_water__runoff_volume_flux"),
         ctypes.byref(runoff),
     )
-    return {"time": time.value, "runoff": runoff.value}
+    # Preserve the BMI bit patterns, including the sign of zero.
+    return {"time": bytes(time), "runoff": bytes(runoff)}
 
 
 def advance_hours(bmi, model, forcing, hours):
@@ -79,14 +80,14 @@ def test_sequential_cases(bmi, provo, gauge):
         bmi.finalize(ctypes.byref(model))
 
     # Retry the same gauge configuration with a new instance. Each hourly model
-    # time and runoff value must match the first gauge run exactly.
+    # time and runoff value must match the first gauge run bit for bit.
     results = run_serial(bmi, gauge_config, gauge_forcing)
     compare_results(GAUGE_CATCHMENT, results, reference)
     print(f"PASS: sequential cases matched the gauge reference for all {RUN_HOURS} hours")
 
 
 # Two Provo GRUs share a file manager but advance at different model times.
-# Compare each GRU's model time and runoff with its own serial run at every hour.
+# Compare each GRU's hourly model time and runoff bit for bit with its serial run.
 def test_concurrent_instances(bmi, inputs):
     references = {}
     for catchment, (config, forcing) in inputs.items():
