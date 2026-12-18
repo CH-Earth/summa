@@ -373,16 +373,19 @@ contains
  call build_icond_index_map(ncid, nGRU_local, fileGRU, fileHRU, index_to_gruid, index_to_hrunc, err, cmessage)
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
- ! For one GRU, retain file subscripts while reading only the range spanned by its HRUs.
+ ! Retain file subscripts while reading the ranges spanned by the local GRUs and HRUs.
  firstHRU = 1
  lastHRU = fileHRU
  firstGRU = 1
  lastGRU = fileGRU
- if(nGRU_local==1)then
-  firstHRU = minval(index_to_hrunc(1,1:gru_struc(1)%hruCount))
-  lastHRU = maxval(index_to_hrunc(1,1:gru_struc(1)%hruCount))
-  firstGRU = index_to_gruid(1)
-  lastGRU = firstGRU
+ if(nGRU_local>0)then
+  ! Exclude unused entries (-1) when GRUs have different numbers of HRUs.
+  firstHRU = minval(index_to_hrunc,mask=index_to_hrunc>0)
+  lastHRU = maxval(index_to_hrunc,mask=index_to_hrunc>0)
+  if(fileGRU>0)then
+   firstGRU = minval(index_to_gruid)
+   lastGRU = maxval(index_to_gruid)
+  endif
  endif
 
  ! get max number of DOMs any HRU in file, if present
