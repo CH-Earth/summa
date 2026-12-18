@@ -192,6 +192,7 @@ covers the user-facing highlights.
 - Each Fortran BMI instance uses its own GRU mapping and buffers for `get_value_ptr`, so querying one instance leaves pointers returned by another instance intact.
 - BMI instances can query input and output variable names without rewriting the shared lists.
 - A BMI host can advance independent GRUs from the same SUMMA case concurrently, with one instance per GRU. See the [build options and restrictions](installation/SUMMA_installation.md) for concurrent updates.
+- A new case no longer inherits the previous case’s `statePath`. If neither the file manager nor the TOML configuration specifies a state directory, SUMMA reads relative initial conditions files from `settingsPath` and writes restart files to `outputPath`.
 
 ## Version 3.2.0
 ### Major changes

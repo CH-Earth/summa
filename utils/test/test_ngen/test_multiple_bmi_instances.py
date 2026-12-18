@@ -71,6 +71,15 @@ def test_sequential_cases(bmi, provo, gauge):
 
     provo_config, provo_forcing = provo[LEADING_CATCHMENT]
     other_config, _ = provo[TRAILING_CATCHMENT]
+
+    # If the gauge inherits Provo's statePath, it will open this empty file
+    # instead of its own initial conditions in settingsPath.
+    state_dir = provo_config.parent / "restarts"
+    state_dir.mkdir()
+    (state_dir / "coldstate_tiled_by_hru.nc").touch()
+    with (provo_config.parent / "fileManager.txt").open("a") as manager:
+        manager.write(f"\nstatePath            '{state_dir}/'\n")
+
     model = initialize(bmi, provo_config)
     try:
         # Both Provo instances use the same file manager. The gauge uses another.
