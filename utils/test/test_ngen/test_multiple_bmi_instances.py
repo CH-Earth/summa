@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 
 from bmi_test_utils import (
-    BMI_FAILURE, bmi_string, check_bmi_status, initialize, prepare_inputs, set_forcing,
+    BMI_FAILURE, bmi_string, check_bmi_status, initialize, prepare_inputs,
+    prepare_provo_inputs, set_forcing,
 )
 
 LEADING_CATCHMENT = "cat-2863625"
@@ -167,12 +168,10 @@ if __name__ == "__main__":
 
     with TemporaryDirectory() as directory:
         work = Path(directory)
-        # Both forcing files start at midnight. Provo starts at 01:00, the gauge at 00:00.
-        provo = prepare_inputs(
-            work, "domain_provo", (LEADING_CATCHMENT, TRAILING_CATCHMENT),
-            "provo_realization_config_w_summa_bmi.json", "forcings.nc",
-            first_hour=1, hours=RUN_HOURS,
+        provo = prepare_provo_inputs(
+            work, (LEADING_CATCHMENT, TRAILING_CATCHMENT), hours=RUN_HOURS,
         )
+        # The gauge starts at midnight with the first forcing record.
         gauge = prepare_inputs(
             work, "gauge_01073000", (GAUGE_CATCHMENT,),
             "example_realization_config_w_summa_bmi.json", "ngen_forcing_from_summa.nc",

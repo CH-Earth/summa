@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from bmi_test_utils import (
-    BMI_FAILURE, check_bmi_status, initialize, prepare_inputs, set_forcing,
+    BMI_FAILURE, check_bmi_status, initialize, prepare_provo_inputs, set_forcing,
 )
 
 CATCHMENT = "cat-2863625"
@@ -26,11 +26,7 @@ def test_failed_initialization(bmi):
 # the first hour's output error without advancing the BMI clock.
 def test_failed_update(bmi, update, *args):
     with TemporaryDirectory() as directory:
-        inputs = prepare_inputs(
-            Path(directory), "domain_provo", (CATCHMENT,),
-            "provo_realization_config_w_summa_bmi.json", "forcings.nc",
-            first_hour=1, hours=1,
-        )
+        inputs = prepare_provo_inputs(Path(directory), (CATCHMENT,), hours=1)
         config, forcing = inputs[CATCHMENT]
 
         # Let SUMMA create the daily file, then block NetCDF from creating

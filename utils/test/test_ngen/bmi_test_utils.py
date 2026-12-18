@@ -50,6 +50,15 @@ def prepare_inputs(work, case, catchments, realization_file, forcing_file, first
     return inputs
 
 
+# Provo starts at 01:00, one hour after the first forcing record.
+def prepare_provo_inputs(work, catchments, hours):
+    return prepare_inputs(
+        work, "domain_provo", catchments,
+        "provo_realization_config_w_summa_bmi.json", "forcings.nc",
+        first_hour=1, hours=hours,
+    )
+
+
 # The Fortran BMI bridge expects paths and variable names in fixed-size buffers.
 def bmi_string(text):
     return ctypes.create_string_buffer(str(text).encode(), 2048)
